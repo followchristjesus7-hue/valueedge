@@ -1830,8 +1830,17 @@
     .countdown-line strong { color:#9eeec2; font-variant-numeric:tabular-nums; font-size:14px; }
     .interval-warning { margin-top:10px; padding:10px 12px; border-radius:9px; background:rgba(242,193,78,0.10); border:1px solid rgba(242,193,78,0.22); color:#f7d98a; font-size:11px; line-height:1.55; display:none; }
     .interval-warning.visible { display:block; }
-    .home-auto-refresh { margin-top:7px; font-size:11px; color:var(--text-muted); }
+    .home-refresh-controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; margin-top:8px; }
+    .home-auto-refresh { font-size:11px; color:var(--text-muted); }
     .home-auto-refresh strong { color:#bcefd5; font-weight:600; }
+    .refresh-now-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:30px; padding:6px 10px; border:1px solid rgba(45,214,122,.24); border-radius:9px; background:rgba(45,214,122,.09); color:#a9efc8; font-family:inherit; font-size:11px; font-weight:600; line-height:1; cursor:pointer; transition:opacity var(--transition),background var(--transition); white-space:nowrap; }
+    .refresh-now-btn:hover:not(:disabled) { background:rgba(45,214,122,.16); }
+    .refresh-now-btn:disabled { opacity:.58; cursor:wait; }
+    .refresh-now-btn.refreshing .refresh-now-icon { animation:refresh-spin .8s linear infinite; }
+    .refresh-now-icon { display:inline-block; font-size:13px; }
+    @keyframes refresh-spin { to { transform:rotate(360deg); } }
+    .home-last-updated { margin-top:4px; color:var(--text-dim); font-size:10px; font-variant-numeric:tabular-nums; }
+    .data-source-note { margin-top:7px; color:var(--text-dim); font-size:10px; line-height:1.55; }
     .result-team-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#fff; padding:2px; border:1px solid rgba(255,255,255,0.14); vertical-align:middle; }
     .result-team-wrap { display:inline-flex; align-items:center; gap:8px; }
     .toggle { width: 44px; height: 26px; appearance:none; -webkit-appearance:none; background:#3a4550; border-radius:999px; position:relative; outline:none; cursor:pointer; flex-shrink:0; margin-top:2px; transition: background var(--transition); }
@@ -1886,7 +1895,14 @@
           <div class="summary-label">Today's best edge</div>
           <div class="summary-value"><span id="bestEdgeValue" class="edge-empty">No value found today</span> <span id="bestEdgeUnit" hidden>value</span></div>
           <div id="dataStatusBadge" class="data-status-badge pick-summary"><span class="dot" aria-hidden="true"></span><span class="text">No value found today</span></div>
-          <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
+          <div class="home-refresh-controls">
+            <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
+            <button type="button" class="refresh-now-btn" id="refreshNowBtn" aria-label="Refresh live data and Smart Picks now">
+              <span class="refresh-now-icon" id="refreshNowIcon" aria-hidden="true">🔄</span>
+              <span id="refreshNowLabel">Refresh Now</span>
+            </button>
+          </div>
+          <div class="home-last-updated" id="lastRefreshTime" aria-live="polite">Last updated: --:--</div>
         </div>
         <div class="summary-right">
           <strong>3 sports</strong>
@@ -1992,6 +2008,7 @@
       <footer class="footer">
         <div class="footer-brand">ValueEdge</div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
+        <div class="data-source-note">Data source: Demo + Team Form model. To use live Odds API, add API key in live-data.js - refresh uses 1 API call per refresh.</div>
       </footer>
     </div>
 
@@ -2489,6 +2506,10 @@
     let autoRefreshTimer = null;
     let countdownTimer = null;
     let nextRefreshAt = null;
+    let refreshNowInFlight = false;
+    let scheduledRefreshInFlight = false;
+    let refreshNowCooldownUntil = 0;
+    let refreshNowCooldownTimer = null;
     const logoUrlCache = new Map();
     let lastLiveLoadError = null;
 
@@ -2546,6 +2567,10 @@
     const nextRefreshCountdown = document.getElementById('nextRefreshCountdown');
     const presetButtons = Array.from(document.querySelectorAll('.preset-btn[data-minutes]'));
     const homeAutoRefresh = document.getElementById('homeAutoRefresh');
+    const refreshNowBtn = document.getElementById('refreshNowBtn');
+    const refreshNowIcon = document.getElementById('refreshNowIcon');
+    const refreshNowLabel = document.getElementById('refreshNowLabel');
+    const lastRefreshTime = document.getElementById('lastRefreshTime');
     const apiUsageText = document.getElementById('apiUsageText');
     const manualHomeTeam = document.getElementById('manualHomeTeam');
     const manualAwayTeam = document.getElementById('manualAwayTeam');
@@ -2816,6 +2841,36 @@
     }
 
     let bannerRetryTimer = null;
+
+    function localDateKey(date = new Date()) {
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+    }
+
+    function formatClockTime(date = new Date()) {
+      return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+    }
+
+    function hasDailyRefreshDateChanged() {
+      try { return localStorage.getItem('lastRefreshDate') !== localDateKey(); }
+      catch (_) { return false; }
+    }
+
+    function restoreLastRefreshTime() {
+      if (!lastRefreshTime) return;
+      let savedTime = '--:--';
+      try { savedTime = localStorage.getItem('lastRefreshTime') || savedTime; } catch (_) {}
+      lastRefreshTime.textContent = 'Last updated: ' + savedTime;
+    }
+
+    function recordRefreshCompleted(date = new Date()) {
+      const time = formatClockTime(date);
+      if (lastRefreshTime) lastRefreshTime.textContent = 'Last updated: ' + time;
+      try {
+        localStorage.setItem('lastRefreshDate', localDateKey(date));
+        localStorage.setItem('lastRefreshTime', time);
+      } catch (_) {}
+      return time;
+    }
 
     function updateBestPickSummary(bestPick) {
       const value = Number(bestPick?.value);
@@ -3142,6 +3197,8 @@
             applyLiveDataToMatches(cached);
             renderMatches();
             window.buildSmartPicks?.();
+          } else {
+            window.buildSmartPicks?.();
           }
         } catch (_) { /* ignore */ }
         syncSettingsUI();
@@ -3149,6 +3206,7 @@
         return { ok: false, error: lastLiveLoadError };
       } finally {
         if (refreshLiveBtn) { refreshLiveBtn.disabled = false; refreshLiveBtn.textContent = 'Refresh Live Data Now'; }
+        if (mod) recordRefreshCompleted();
         if (getLiveModule()?.getAutoRefresh?.()) scheduleRefreshTimers();
       }
     }
@@ -3189,6 +3247,25 @@
       }
     }
 
+    async function runAutomaticRefreshCycle() {
+      if (scheduledRefreshInFlight || refreshNowInFlight) return;
+      scheduledRefreshInFlight = true;
+      const dailyRefreshDue = hasDailyRefreshDateChanged();
+      try {
+        await loadLiveData({ silent: true, force: true });
+        if (dailyRefreshDue) {
+          // This data load is the once-per-date refresh; reuse its freshly built picks.
+          window.updateBanner?.(window.smartPicksResults);
+        } else {
+          const picks = window.buildSmartPicks?.();
+          window.updateBanner?.(picks);
+        }
+        recordRefreshCompleted();
+      } finally {
+        scheduledRefreshInFlight = false;
+      }
+    }
+
     function scheduleRefreshTimers() {
       if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
@@ -3202,10 +3279,9 @@
       }
       nextRefreshAt = Date.now() + mins * 60 * 1000;
       autoRefreshTimer = setInterval(() => {
-        // Refresh the pick summary on schedule even if a data provider is offline.
-        window.buildSmartPicks?.();
-        loadLiveData({ silent: true });
         nextRefreshAt = Date.now() + mins * 60 * 1000;
+        updateCountdownUI();
+        runAutomaticRefreshCycle();
       }, mins * 60 * 1000);
       countdownTimer = setInterval(updateCountdownUI, 1000);
       updateCountdownUI();
@@ -3922,6 +3998,48 @@
       }, 250);
     });
 
+    async function runRefreshNow() {
+      if (!refreshNowBtn || refreshNowBtn.disabled || refreshNowInFlight) return;
+      refreshNowInFlight = true;
+      refreshNowCooldownUntil = Date.now() + 10000;
+      refreshNowBtn.disabled = true;
+      refreshNowBtn.classList.add('refreshing');
+      if (refreshNowIcon) refreshNowIcon.textContent = '⟳';
+      if (refreshNowLabel) refreshNowLabel.textContent = 'Refreshing...';
+
+      try {
+        const initialPicks = window.buildSmartPicks?.();
+        window.updateBanner?.(initialPicks);
+        await loadLiveData({ silent: true, force: true });
+        const refreshedPicks = window.buildSmartPicks?.();
+        window.updateBanner?.(refreshedPicks);
+        const updatedAt = recordRefreshCompleted();
+        showToast('Updated: Just now · ' + updatedAt);
+      } catch (error) {
+        console.error('Manual refresh failed', error);
+        const updatedAt = recordRefreshCompleted();
+        showToast('Refresh attempted · ' + updatedAt);
+      } finally {
+        refreshNowInFlight = false;
+        refreshNowBtn.classList.remove('refreshing');
+        if (refreshNowIcon) refreshNowIcon.textContent = '🔄';
+        if (refreshNowLabel) refreshNowLabel.textContent = 'Refresh Now';
+        if (refreshNowCooldownTimer) clearTimeout(refreshNowCooldownTimer);
+        const cooldownRemaining = Math.max(0, refreshNowCooldownUntil - Date.now());
+        if (cooldownRemaining > 0) {
+          refreshNowBtn.disabled = true;
+          refreshNowCooldownTimer = setTimeout(() => {
+            refreshNowCooldownTimer = null;
+            if (!refreshNowInFlight) refreshNowBtn.disabled = false;
+          }, cooldownRemaining);
+        } else {
+          refreshNowBtn.disabled = false;
+        }
+      }
+    }
+
+    refreshNowBtn?.addEventListener('click', runRefreshNow);
+
     // Settings actions
     saveApiKeyBtn?.addEventListener('click', async () => {
       const mod = getLiveModule();
@@ -4006,6 +4124,8 @@
     // -----------------------------
     async function init() {
       getLiveModule()?.ensureSmartPickRefreshDefaults?.();
+      const dailyRefreshDue = hasDailyRefreshDateChanged();
+      restoreLastRefreshTime();
       currentSport = 'all';
       currentView = 'matches';
       selectedLeagueId = 'all';
@@ -4028,8 +4148,10 @@
       syncFilterControls();
       syncSettingsUI();
 
-      // Load live data (safe if module missing)
+      // Page-load data fetch doubles as the once-per-local-day refresh when the date changed.
       await loadLiveData({ showFeedback: false });
+      if (dailyRefreshDue) window.updateBanner?.(window.smartPicksResults);
+      recordRefreshCompleted();
       setupAutoRefresh();
     }
 
@@ -4037,6 +4159,7 @@
       if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
       if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
+      if (refreshNowCooldownTimer) { clearTimeout(refreshNowCooldownTimer); refreshNowCooldownTimer = null; }
     });
 
     init();
