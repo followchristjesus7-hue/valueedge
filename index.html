@@ -246,6 +246,7 @@
     .summary-value .edge-green { color: var(--accent); }
     .summary-value .edge-yellow { color: var(--gold); }
     .summary-value .edge-grey { color: var(--text-muted); }
+    .summary-value .edge-empty { color:var(--text-muted); font-size:14px; letter-spacing:0; }
 
     .summary-right {
       text-align: right;
@@ -706,6 +707,7 @@
     }
 
     .team-initials {
+      position:relative;
       width: 36px;
       height: 36px;
       border-radius: 50%;
@@ -715,7 +717,9 @@
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.01em;
+      flex-shrink:0;
     }
+    .team-fallback-emoji { position:absolute; top:1px; right:1px; font-size:9px; line-height:1; filter:drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
 
     .team-badge-placeholder { display:block; width:40px; height:40px; flex-shrink:0; }
 
@@ -1880,8 +1884,8 @@
       <div class="summary-strip">
         <div class="summary-left">
           <div class="summary-label">Today's best edge</div>
-          <div class="summary-value"><span id="bestEdgeValue" class="edge-grey">—</span> value</div>
-          <div id="dataStatusBadge" class="data-status-badge pick-summary"><span class="dot" aria-hidden="true"></span><span class="text">Calculating best pick…</span></div>
+          <div class="summary-value"><span id="bestEdgeValue" class="edge-empty">No value found today</span> <span id="bestEdgeUnit" hidden>value</span></div>
+          <div id="dataStatusBadge" class="data-status-badge pick-summary"><span class="dot" aria-hidden="true"></span><span class="text">No value found today</span></div>
           <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
         </div>
         <div class="summary-right">
@@ -2548,6 +2552,8 @@
     const manualFormInput = document.getElementById('manualFormInput');
     const saveManualFormBtn = document.getElementById('saveManualFormBtn');
     const dataStatusBadge = document.getElementById('dataStatusBadge');
+    const bestEdgeValue = document.getElementById('bestEdgeValue');
+    const bestEdgeUnit = document.getElementById('bestEdgeUnit');
     // -----------------------------
     // Helpers
     // -----------------------------
@@ -2678,14 +2684,25 @@
       return resolved;
     }
 
+    function renderTeamInitialFallback(team, hidden) {
+      const name = team?.name || 'Team';
+      const short = team?.short || '';
+      const badge = window.ValueEdgeLogos?.getFallbackBadge?.(name, short) || {
+        initials: short || String(name).slice(0, 3).toUpperCase(),
+        color: '#475569',
+        textColor: '#ffffff',
+        emoji: '⚽'
+      };
+      return '<span class="team-initials" title="' + escapeHtml(name) + '" style="display:' + (hidden ? 'none' : 'flex')
+        + ';background:' + escapeHtml(badge.color) + ';color:' + escapeHtml(badge.textColor) + ';">'
+        + '<span>' + escapeHtml(badge.initials) + '</span><span class="team-fallback-emoji" aria-hidden="true">' + escapeHtml(badge.emoji) + '</span></span>';
+    }
+
     function renderTeamBadge(team) {
       const name = team?.name || 'Team';
-      const short = team?.short || String(name).slice(0, 3).toUpperCase();
-      const bg = team?.color || '#202831';
-      const fg = team?.text || '#f2f5f7';
       const logoUrl = getTeamLogoUrl(team);
-      const fallback = '<span class="team-initials" style="display:none;background:' + escapeHtml(bg) + ';color:' + escapeHtml(fg) + ';">' + escapeHtml(short) + '</span>';
-      if (!logoUrl) return '<span class="team-badge-placeholder" aria-hidden="true"></span>';
+      const fallback = renderTeamInitialFallback(team, !!logoUrl);
+      if (!logoUrl) return '<div class="team-badge">' + fallback + '</div>';
       return '<div class="team-badge">'
         + '<img class="team-logo" src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(name) + ' logo" loading="lazy" decoding="async" '
         + 'onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\'">'
@@ -2695,12 +2712,9 @@
 
     function renderResultTeamBadge(team) {
       const name = team?.name || 'Team';
-      const short = team?.short || String(name).slice(0, 3).toUpperCase();
-      const bg = team?.color || '#202831';
-      const fg = team?.text || '#f2f5f7';
       const logoUrl = getTeamLogoUrl(team);
-      const fallback = '<span class="team-initials" style="display:none;width:36px;height:36px;font-size:11px;background:' + escapeHtml(bg) + ';color:' + escapeHtml(fg) + ';">' + escapeHtml(short) + '</span>';
-      if (!logoUrl) return '<span class="result-team-wrap"><span class="team-badge-placeholder" aria-hidden="true"></span></span>';
+      const fallback = renderTeamInitialFallback(team, !!logoUrl);
+      if (!logoUrl) return '<span class="result-team-wrap">' + fallback + '</span>';
       return '<span class="result-team-wrap">'
         + '<img class="result-team-logo" src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(name) + ' logo" loading="lazy" decoding="async" '
         + 'onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\'">'
@@ -2801,25 +2815,50 @@
       return { label: 'CACHED', cls: 'cached' };
     }
 
+    let bannerRetryTimer = null;
+
     function updateBestPickSummary(bestPick) {
-      const valueEl = document.getElementById('bestEdgeValue');
       const value = Number(bestPick?.value);
       const hasBestPick = !!bestPick && Number.isFinite(value);
-      if (valueEl) {
-        valueEl.textContent = hasBestPick ? ((value > 0 ? '+' : '') + value.toFixed(1) + '%') : '—';
-        valueEl.className = value > 10 ? 'edge-green' : (value >= 5 ? 'edge-yellow' : 'edge-grey');
+      if (bestEdgeValue) {
+        bestEdgeValue.textContent = hasBestPick ? ((value > 0 ? '+' : '') + value.toFixed(1) + '%') : 'No value found today';
+        bestEdgeValue.className = !hasBestPick ? 'edge-empty' : (value > 10 ? 'edge-green' : (value >= 5 ? 'edge-yellow' : 'edge-grey'));
       }
+      if (bestEdgeUnit) bestEdgeUnit.hidden = !hasBestPick;
       if (!dataStatusBadge) return;
       const pickName = hasBestPick
         ? (bestPick.bet?.pick || (bestPick.match?.home?.name + ' vs ' + bestPick.match?.away?.name))
-        : 'No positive-value pick';
-      const updatedAt = new Date();
-      const currentTime = updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+        : 'No value found today';
+      const currentTime = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       dataStatusBadge.className = 'data-status-badge pick-summary';
       dataStatusBadge.title = 'Smart Picks updated at ' + currentTime;
       dataStatusBadge.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="text">'
         + escapeHtml(pickName) + ' · Updated: Just now · ' + escapeHtml(currentTime) + '</span>';
     }
+
+    function updateBanner(picks) {
+      let currentPicks = Array.isArray(picks) ? picks : window.smartPicksResults;
+      if (!Array.isArray(picks) && (!Array.isArray(currentPicks) || !currentPicks.length) && typeof window.buildSmartPicks === 'function') {
+        currentPicks = window.buildSmartPicks({ skipBannerUpdate: true });
+      }
+      if (Array.isArray(currentPicks) && currentPicks.length) {
+        window.smartPicksResults = currentPicks;
+        if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
+        updateBestPickSummary(currentPicks[0]);
+        return true;
+      }
+
+      window.smartPicksResults = [];
+      updateBestPickSummary(null);
+      if (!bannerRetryTimer) {
+        bannerRetryTimer = setTimeout(() => {
+          bannerRetryTimer = null;
+          updateBanner();
+        }, 1000);
+      }
+      return false;
+    }
+    window.updateBanner = updateBanner;
     window.updateBestPickSummary = updateBestPickSummary;
 
     function parseManualFormText(text) {
@@ -3966,6 +4005,7 @@
     // Init
     // -----------------------------
     async function init() {
+      getLiveModule()?.ensureSmartPickRefreshDefaults?.();
       currentSport = 'all';
       currentView = 'matches';
       selectedLeagueId = 'all';
@@ -3983,7 +4023,7 @@
       // default cached state until live fetch completes
       getAllMatches().forEach(m => { if (!m.dataSource) m.dataSource = 'CACHED'; });
       renderMatches();
-      window.buildSmartPicks?.();
+      window.updateBanner?.();
       updateSelectedNote();
       syncFilterControls();
       syncSettingsUI();
@@ -3996,6 +4036,7 @@
     window.addEventListener('beforeunload', () => {
       if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+      if (bannerRetryTimer) { clearTimeout(bannerRetryTimer); bannerRetryTimer = null; }
     });
 
     init();

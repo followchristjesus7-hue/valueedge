@@ -61,7 +61,8 @@ function escapeSmartPickText(value) {
     .replace(/'/g, '&#039;');
 }
 
-function buildSmartPicks() {
+function buildSmartPicks(options = {}) {
+  options = options || {};
   try {
     const all = getAllMatches();
     const picks = [];
@@ -78,7 +79,8 @@ function buildSmartPicks() {
     const box = document.getElementById('smart-picks-list');
     const count = document.getElementById('smartPicksCount');
     if (count) count.textContent = `(${topPicks.length})`;
-    window.updateBestPickSummary?.(topPicks[0] || null);
+    window.smartPicksResults = topPicks;
+    if (!options.skipBannerUpdate) window.updateBanner?.(topPicks);
     if (!section || !box) return topPicks;
 
     if (!topPicks.length) {
@@ -124,6 +126,8 @@ function buildSmartPicks() {
     return topPicks;
   } catch (error) {
     console.error('Smart picks error', error);
+    window.smartPicksResults = [];
+    if (!options.skipBannerUpdate) window.updateBanner?.([]);
     return [];
   }
 }

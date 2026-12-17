@@ -23,6 +23,7 @@
     apiKey: 'valueedge_api_football_key_v1',
     autoRefresh: 'valueedge_auto_refresh_v1',
     refreshInterval: 'valueedge_refresh_interval',
+    smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
     cache: 'valueedge_live_cache_v1',
     manualForms: 'valueedge_manual_forms_v1',
     usage: 'valueedge_api_usage_v1'
@@ -98,6 +99,13 @@
 
   function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
   function setAutoRefresh(value) { write(STORAGE.autoRefresh, !!value); return !!value; }
+
+  function ensureSmartPickRefreshDefaults() {
+    if (read(STORAGE.smartPickRefreshDefaults, false)) return;
+    setAutoRefresh(true);
+    setRefreshInterval(5);
+    write(STORAGE.smartPickRefreshDefaults, true);
+  }
 
   function getRefreshInterval() {
     var stored = read(STORAGE.refreshInterval, 5);
@@ -591,6 +599,7 @@
     setAutoRefresh: setAutoRefresh,
     getRefreshInterval: getRefreshInterval,
     setRefreshInterval: setRefreshInterval,
+    ensureSmartPickRefreshDefaults: ensureSmartPickRefreshDefaults,
     getApiUsage: getApiUsage,
     saveManualForm: saveManualForm,
     getManualForms: getManualForms,

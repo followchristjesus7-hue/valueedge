@@ -134,16 +134,62 @@
   addWiki('India_national_cricket_team_logo.svg', ['India Cricket', 'India national cricket team']);
   addWiki('Pakistan_national_cricket_team_logo.svg', ['Pakistan Cricket', 'Pakistan national cricket team']);
 
+  var fallbackColors = {
+    sydneysixers: '#d81b60',
+    perthscorchers: '#ef7622',
+    sunriserscape: '#ed6a1c',
+    sunriserseasterncape: '#ed6a1c',
+    pretoriacapitals: '#1976d2',
+    mumbaiindians: '#1261a0',
+    chennaisuperkings: '#d8a900'
+  };
+  var fallbackTextColors = { chennaisuperkings: '#19212b' };
+  var cricketTeams = Object.create(null);
+  ['sydneysixers', 'perthscorchers', 'sunriserseasterncape', 'pretoriacapitals', 'mumbaiindians', 'chennaisuperkings', 'royalchallengersbengaluru', 'sunrisershyderabad', 'kolkataknightriders', 'rajasthanroyals', 'punjabkings', 'gujarattitans', 'lucknowsupergiants', 'delhicapitals', 'india', 'pakistan'].forEach(function (name) { cricketTeams[name] = true; });
+  var rugbyTeams = Object.create(null);
+  ['stormers', 'munster', 'leinster', 'ulster', 'connacht', 'glasgowwarriors', 'edinburghrugby', 'scarlets', 'ospreys', 'cardiffrugby', 'dragonsrfc', 'benettonrugby', 'bulls', 'sharks', 'lions', 'saracens', 'harlequins', 'francerugby', 'irelandrugby'].forEach(function (name) { rugbyTeams[name] = true; });
+
   function getLogoUrl(teamName) {
     var key = normalize(teamName);
     var canonical = aliases[key] || key;
     return mapping[canonical] || '';
   }
 
+  function initialsFor(teamName, shortName) {
+    var short = String(shortName || '').trim();
+    if (short) return short.slice(0, 3).toUpperCase();
+    var words = String(teamName || '').replace(/&/g, ' and ').match(/[A-Za-z0-9]+/g) || [];
+    words = words.filter(function (word) { return !/^(fc|afc|cf|sc|club|the)$/i.test(word); });
+    if (!words.length) return 'TM';
+    if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
+    return words.slice(0, 3).map(function (word) { return word.charAt(0); }).join('').toUpperCase();
+  }
+
+  function getFallbackBadge(teamName, shortName) {
+    var rawKey = normalize(teamName);
+    var shortKey = normalize(shortName);
+    var key = aliases[rawKey] || aliases[shortKey] || rawKey || shortKey;
+    var hash = 2166136261;
+    for (var i = 0; i < key.length; i++) {
+      hash ^= key.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    var hue = hash % 360;
+    var color = fallbackColors[key] || ('hsl(' + hue + ', 66%, 38%)');
+    var emoji = cricketTeams[key] ? '🏏' : (rugbyTeams[key] ? '🏉' : '⚽');
+    return {
+      initials: initialsFor(teamName, shortName),
+      color: color,
+      textColor: fallbackTextColors[key] || '#ffffff',
+      emoji: emoji
+    };
+  }
+
   global.ValueEdgeLogos = {
     mapping: mapping,
     aliases: aliases,
     getLogoUrl: getLogoUrl,
+    getFallbackBadge: getFallbackBadge,
     normalize: normalize
   };
 })(typeof window !== 'undefined' ? window : globalThis);
