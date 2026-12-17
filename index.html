@@ -1,0 +1,3919 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0d10">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>ValueEdge — Smart Value Bets</title>
+  <meta name="description" content="ValueEdge finds the best value bets across soccer, rugby and cricket. Upload your odds screenshot and get instant value picks.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0a0d10;
+      --bg-raised: #11161b;
+      --surface: #151a20;
+      --surface-2: #1c232b;
+      --surface-3: #202831;
+      --border: #252d36;
+      --border-light: #323c48;
+      --text: #f2f5f7;
+      --text-muted: #8b959f;
+      --text-dim: #5f6b76;
+      --accent: #2dd67a;
+      --accent-soft: rgba(45, 214, 122, 0.12);
+      --accent-glow: rgba(45, 214, 122, 0.28);
+      --gold: #f2c14e;
+      --gold-soft: rgba(242, 193, 78, 0.14);
+      --danger: #ef6a5e;
+      --blue: #5aa7ff;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --radius-xs: 8px;
+      --transition: 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.4;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Ambient background glow */
+    body::before {
+      content: '';
+      position: fixed;
+      top: -120px;
+      right: -80px;
+      width: 320px;
+      height: 320px;
+      background: radial-gradient(circle, rgba(45, 214, 122, 0.16) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: 10%;
+      left: -100px;
+      width: 260px;
+      height: 260px;
+      background: radial-gradient(circle, rgba(90, 167, 255, 0.08) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .app {
+      position: relative;
+      z-index: 1;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 0 20px calc(40px + env(safe-area-inset-bottom));
+    }
+
+    /* ===== Header ===== */
+    .header {
+      padding: 18px 0 10px;
+      padding-top: calc(18px + env(safe-area-inset-top));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .logo-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-mark {
+      width: 38px;
+      height: 38px;
+      background: linear-gradient(135deg, #2dd67a 0%, #19a85a 100%);
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #062312;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(45, 214, 122, 0.25);
+    }
+
+    .logo-mark svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .wordmark {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      line-height: 1.1;
+    }
+
+    .wordmark span {
+      color: var(--accent);
+    }
+
+    .tagline {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-left: 48px;
+      letter-spacing: 0.01em;
+    }
+
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+      flex-shrink: 0;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--border-light); background: var(--surface-2); }
+    .icon-btn:active { transform: translateY(1px); }
+    .icon-btn svg { width: 18px; height: 18px; }
+    .header-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+      margin-top: 4px;
+    }
+
+    .header-pill .dot {
+      width: 7px;
+      height: 7px;
+      background: var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 0 0 3px rgba(45, 214, 122, 0.15);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(45, 214, 122, 0.15); }
+      50% { box-shadow: 0 0 0 6px rgba(45, 214, 122, 0.08); }
+    }
+
+    /* ===== Summary strip ===== */
+    .summary-strip {
+      margin: 18px 0 22px;
+      padding: 14px 16px;
+      background: linear-gradient(135deg, #161d24 0%, #12181e 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .summary-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .summary-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .summary-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .summary-value .green {
+      color: var(--accent);
+    }
+
+    .summary-right {
+      text-align: right;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .summary-right strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* ===== Section heading ===== */
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .section-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .live-count {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      padding-bottom: 2px;
+    }
+
+    .live-count .ping {
+      width: 6px;
+      height: 6px;
+      background: #f87171;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    /* ===== Sport tabs ===== */
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 11px 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: transparent;
+      border: none;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+    }
+
+    .tab .tab-icon {
+      font-size: 15px;
+      line-height: 1;
+      filter: grayscale(0.3);
+      transition: filter var(--transition);
+    }
+
+    .tab:hover {
+      color: var(--text);
+      background: rgba(255,255,255,0.03);
+    }
+
+    .tab.active {
+      background: var(--surface-3);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+
+    .tab.active .tab-icon {
+      filter: grayscale(0);
+    }
+
+    /* ===== Filters row ===== */
+    .filters {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .filter-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .filter-field {
+      position: relative;
+      min-width: 0;
+    }
+
+    .filter-label {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 6px;
+      padding-left: 2px;
+    }
+
+    .filter-select, .filter-input {
+      width: 100%;
+      min-width: 0;
+      padding: 12px 36px 12px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color var(--transition), background var(--transition);
+    }
+
+    .filter-input {
+      padding: 12px 12px 12px 38px;
+    }
+
+    .filter-select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238b959f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      cursor: pointer;
+    }
+
+    .filter-select:hover, .filter-input:hover {
+      border-color: var(--border-light);
+    }
+
+    .filter-select:focus, .filter-input:focus {
+      border-color: rgba(45, 214, 122, 0.45);
+      box-shadow: 0 0 0 3px rgba(45, 214, 122, 0.08);
+    }
+
+    .filter-select option {
+      background: #151a20;
+      color: #f2f5f7;
+    }
+
+    .search-wrap {
+      position: relative;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--text-dim);
+      pointer-events: none;
+    }
+
+    .filter-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: -2px;
+      padding: 0 2px;
+    }
+
+    .filter-meta-text {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .filter-clear {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 0;
+      display: none;
+    }
+
+    .filter-clear.visible {
+      display: inline-block;
+    }
+
+    /* ===== Match list ===== */
+    .match-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 24px;
+      min-height: 180px;
+    }
+
+    .match-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      cursor: pointer;
+      transition: all var(--transition);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .match-card:hover {
+      border-color: var(--border-light);
+      transform: translateY(-1px);
+      background: #181e25;
+    }
+
+    .match-card:active {
+      transform: translateY(0);
+    }
+
+    .match-card.selected {
+      border-color: rgba(45, 214, 122, 0.55);
+      background: #151e1a;
+      box-shadow: 0 0 0 1px rgba(45, 214, 122, 0.2), 0 10px 28px rgba(0,0,0,0.25);
+    }
+
+    .match-card.selected::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--accent), #7aebad);
+    }
+
+    .match-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .match-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .league-badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      background: rgba(255,255,255,0.05);
+      padding: 5px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.04);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 100%;
+    }
+    .league-badge .flag {
+      font-size: 12px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    .league-badge .league-name-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .follow-star {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.06);
+      background: rgba(255,255,255,0.03);
+      color: var(--text-dim);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all var(--transition);
+      margin-left: auto;
+    }
+    .follow-star:hover {
+      color: var(--gold);
+      border-color: rgba(242, 193, 78, 0.25);
+      background: rgba(242, 193, 78, 0.08);
+    }
+    .follow-star.followed {
+      color: var(--gold);
+      border-color: rgba(242, 193, 78, 0.28);
+      background: rgba(242, 193, 78, 0.12);
+    }
+    .follow-star svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .match-time {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .match-time svg {
+      width: 13px;
+      height: 13px;
+      color: var(--text-dim);
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-pill.upcoming {
+      color: #9fd6ff;
+      background: rgba(90, 167, 255, 0.1);
+      border: 1px solid rgba(90, 167, 255, 0.18);
+    }
+
+    .status-pill.live {
+      color: #ff9a92;
+      background: rgba(239, 106, 94, 0.1);
+      border: 1px solid rgba(239, 106, 94, 0.2);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .status-pill.live::before {
+      content: '';
+      width: 5px;
+      height: 5px;
+      background: #ff7a70;
+      border-radius: 50%;
+      animation: pulse 1.6s infinite;
+    }
+
+    .teams-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .team {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .team.away {
+      flex-direction: row-reverse;
+      text-align: right;
+    }
+
+    .team-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: #f7f8fa;
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 1px;
+      overflow: hidden;
+    }
+
+    .team-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: contain;
+      background: #fff;
+      display: block;
+    }
+
+    .team-initials {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+    }
+
+    .team-badge-placeholder { display:block; width:40px; height:40px; flex-shrink:0; }
+
+    .team-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .team-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .team-text {
+      min-width: 0;
+    }
+
+    .vs {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      letter-spacing: 0.06em;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+
+    .match-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .market-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+
+    .market-hint .dot-sep {
+      width: 3px;
+      height: 3px;
+      background: var(--text-dim);
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .league-avg-pill {
+      font-size: 10px;
+      color: #a9c7b8;
+      background: rgba(45, 214, 122, 0.08);
+      border: 1px solid rgba(45, 214, 122, 0.12);
+      padding: 3px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .pick-indicator {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      opacity: 0;
+      transform: translateX(4px);
+      transition: all var(--transition);
+    }
+
+    .match-card.selected .pick-indicator {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .pick-indicator svg {
+      width: 14px;
+      height: 14px;
+    }
+    /* ===== Upload / action area ===== */
+    .action-panel {
+      background: var(--bg-raised);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .action-panel-head {
+      margin-bottom: 16px;
+    }
+
+    .action-panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 5px;
+      letter-spacing: -0.01em;
+    }
+
+    .action-panel-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .selected-match-note {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: rgba(45, 214, 122, 0.07);
+      border: 1px solid rgba(45, 214, 122, 0.16);
+      border-radius: 10px;
+      margin-bottom: 16px;
+      min-height: 46px;
+    }
+
+    .selected-match-note .note-icon {
+      width: 28px;
+      height: 28px;
+      background: rgba(45, 214, 122, 0.14);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .selected-match-note .note-icon svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .selected-match-note .note-text {
+      font-size: 13px;
+      color: #bfead1;
+      line-height: 1.4;
+    }
+
+    .selected-match-note .note-text strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .selected-match-note.empty {
+      background: rgba(255,255,255,0.02);
+      border-color: var(--border);
+    }
+
+    .selected-match-note.empty .note-icon {
+      background: rgba(255,255,255,0.05);
+      color: var(--text-muted);
+    }
+
+    .selected-match-note.empty .note-text {
+      color: var(--text-muted);
+    }
+
+    .upload-btn {
+      width: 100%;
+      padding: 16px 20px;
+      background: linear-gradient(180deg, #34dd7f 0%, #24c76d 100%);
+      color: #062412;
+      border: none;
+      border-radius: 14px;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      transition: all var(--transition);
+      box-shadow: 0 8px 24px rgba(45, 214, 122, 0.22), inset 0 1px 0 rgba(255,255,255,0.35);
+      letter-spacing: 0.01em;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .upload-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(45, 214, 122, 0.28), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+
+    .upload-btn:active {
+      transform: translateY(0);
+    }
+
+    .upload-btn:disabled {
+      opacity: 0.7;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .upload-btn svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .upload-btn .btn-sub {
+      font-weight: 600;
+      opacity: 0.75;
+      font-size: 13px;
+      margin-left: 2px;
+    }
+
+    .action-footnote {
+      margin-top: 14px;
+      font-size: 11px;
+      color: var(--text-dim);
+      text-align: center;
+      line-height: 1.6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .action-footnote svg {
+      width: 13px;
+      height: 13px;
+      flex-shrink: 0;
+      color: var(--text-muted);
+    }
+
+    /* Hidden file input */
+    #oddsInput {
+      display: none;
+    }
+
+    /* ===== Toast / inline feedback ===== */
+    .toast {
+      position: fixed;
+      bottom: calc(24px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #242c35;
+      color: var(--text);
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      border: 1px solid var(--border-light);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+      z-index: 200;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 260ms ease;
+      max-width: calc(100vw - 48px);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ===== Results screen ===== */
+    .results-screen {
+      display: none;
+      padding-bottom: 10px;
+      animation: fadeSlide 320ms ease;
+    }
+
+    .results-screen.active {
+      display: block;
+    }
+
+    @keyframes fadeSlide {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .results-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 0 16px;
+      padding-top: calc(18px + env(safe-area-inset-top));
+      margin-bottom: 6px;
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+
+    .back-btn:hover {
+      background: var(--surface-2);
+      border-color: var(--border-light);
+    }
+
+    .back-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .results-topbar-right {
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .results-topbar-right strong {
+      color: var(--text);
+      display: block;
+      font-size: 13px;
+      margin-bottom: 2px;
+    }
+    /* ===== Results hero ===== */
+    .results-hero {
+      background: linear-gradient(160deg, #16241d 0%, #121a16 60%, #11161b 100%);
+      border: 1px solid #244232;
+      border-radius: 20px;
+      padding: 22px 20px;
+      margin-bottom: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .results-hero::after {
+      content: '';
+      position: absolute;
+      top: -40px;
+      right: -20px;
+      width: 160px;
+      height: 160px;
+      background: radial-gradient(circle, rgba(45, 214, 122, 0.2) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .results-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #7ee6ab;
+      margin-bottom: 12px;
+    }
+
+    .results-eyebrow svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    .results-title {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      margin-bottom: 6px;
+      line-height: 1.2;
+    }
+
+    .results-match {
+      font-size: 14px;
+      color: #c9d8cf;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .results-match span {
+      color: var(--text-muted);
+    }
+
+    .results-hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .hero-stat {
+      background: rgba(0,0,0,0.2);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px;
+      padding: 12px 10px;
+      min-width: 0;
+    }
+
+    .hero-stat-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 5px;
+      white-space: nowrap;
+    }
+
+    .hero-stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+    }
+
+    .hero-stat-value.accent {
+      color: var(--accent);
+    }
+
+    .hero-stat-value.gold {
+      color: var(--gold);
+    }
+
+    /* ===== Scanned odds preview ===== */
+    .scan-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .scan-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: #0f1418;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .scan-thumb-placeholder {
+      width: 72px;
+      height: 72px;
+      border-radius: 10px;
+      background: #0f1418;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-dim);
+    }
+
+    .scan-thumb-placeholder svg {
+      width: 28px;
+      height: 28px;
+    }
+
+    .scan-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .scan-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scan-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      letter-spacing: 0.03em;
+    }
+
+    .scan-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .scan-meta {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* ===== Value bets list ===== */
+    .bets-section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .bets-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .bets-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .formula-pill {
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .bet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+
+    .bet-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 14px 14px 12px;
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      transition: border-color var(--transition);
+    }
+
+    .bet-card:hover {
+      border-color: var(--border-light);
+    }
+
+    .bet-card.top {
+      border-color: rgba(242, 193, 78, 0.28);
+      background: linear-gradient(135deg, #1a1c16 0%, var(--surface) 100%);
+    }
+
+    .bet-rank {
+      width: 34px;
+      min-width: 34px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: 2px;
+    }
+
+    .rank-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .bet-card.top .rank-num {
+      background: var(--gold-soft);
+      border-color: rgba(242, 193, 78, 0.25);
+      color: var(--gold);
+    }
+
+    .bet-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .bet-market-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 4px;
+    }
+
+    .bet-market {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .bet-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 4px 7px;
+      border-radius: 5px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .bet-tag.best {
+      color: #f6d47a;
+      background: rgba(242, 193, 78, 0.14);
+      border: 1px solid rgba(242, 193, 78, 0.22);
+    }
+
+    .bet-tag.strong {
+      color: #7ee6ab;
+      background: rgba(45, 214, 122, 0.1);
+      border: 1px solid rgba(45, 214, 122, 0.18);
+    }
+
+    .bet-pick {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 10px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .bet-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+
+    .metric {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 12px;
+    }
+
+    .metric-label {
+      color: var(--text-dim);
+      font-weight: 500;
+    }
+
+    .metric-val {
+      color: var(--text);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-val.muted {
+      color: var(--text-muted);
+    }
+
+    .bet-value-box {
+      min-width: 76px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      padding-left: 10px;
+      border-left: 1px solid rgba(255,255,255,0.06);
+      text-align: right;
+    }
+
+    .value-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+
+    .value-num {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: -0.02em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .value-num.good {
+      color: #7ee6ab;
+    }
+
+    .value-num.fair {
+      color: #b9e8ca;
+    }
+
+    .value-sub {
+      margin-top: 5px;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    /* ===== Results footer notes ===== */
+    .results-note {
+      padding: 14px 16px;
+      background: rgba(255,255,255,0.025);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.7;
+      margin-bottom: 16px;
+    }
+
+    .results-note strong {
+      color: #d5dde4;
+      font-weight: 600;
+    }
+
+    .results-actions {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .btn-secondary {
+      flex: 1;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-2);
+      border-color: var(--border-light);
+    }
+
+    .btn-secondary svg {
+      width: 17px;
+      height: 17px;
+      color: var(--text-muted);
+    }
+
+    /* ===== Analyzing overlay ===== */
+    .analyzing-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 13, 16, 0.82);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 24px;
+    }
+
+    .analyzing-overlay.active {
+      display: flex;
+    }
+
+    .analyzing-card {
+      width: 100%;
+      max-width: 340px;
+      background: #151a20;
+      border: 1px solid var(--border-light);
+      border-radius: 24px;
+      padding: 30px 24px 26px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.45);
+      animation: popIn 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.96) translateY(8px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .analyzing-visual {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 20px;
+      border-radius: 22px;
+      background: linear-gradient(160deg, #1e3a2b 0%, #15261e 100%);
+      border: 1px solid rgba(45, 214, 122, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .analyzing-visual svg {
+      width: 32px;
+      height: 32px;
+      color: var(--accent);
+    }
+
+    .spinner-ring {
+      position: absolute;
+      inset: -6px;
+      border: 2px solid rgba(45, 214, 122, 0.12);
+      border-top-color: var(--accent);
+      border-radius: 26px;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .analyzing-title {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+
+    .analyzing-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.65;
+      margin-bottom: 20px;
+      min-height: 42px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2dd67a, #7aebad);
+      border-radius: 999px;
+      transition: width 220ms ease;
+    }
+
+    .analyzing-steps {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+    }
+
+    .analyzing-step {
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      transition: color 200ms ease;
+    }
+
+    .analyzing-step .step-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #3a444f;
+      flex-shrink: 0;
+      transition: all 200ms ease;
+    }
+
+    .analyzing-step.active {
+      color: #dce6df;
+    }
+
+    .analyzing-step.active .step-dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(45, 214, 122, 0.14);
+    }
+
+    .analyzing-step.done {
+      color: #8fb09d;
+    }
+
+    .analyzing-step.done .step-dot {
+      background: #3a8f62;
+    }
+
+    /* ===== Footer ===== */
+    .footer {
+      padding: 28px 0 10px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-dim);
+      line-height: 1.7;
+    }
+
+    .footer-brand {
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+
+    /* ===== Responsive ===== */
+    @media (max-width: 400px) {
+      .app {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      .filter-row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .wordmark {
+        font-size: 24px;
+      }
+      .summary-strip {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .summary-right {
+        text-align: left;
+      }
+      .teams-row {
+        gap: 8px;
+      }
+      .team-badge {
+        width: 40px;
+        height: 40px;
+        padding: 1px;
+      }
+      .team-logo, .team-initials {
+        width: 36px;
+        height: 36px;
+      }
+      .team-initials {
+        font-size: 11px;
+      }
+      .team-name {
+        font-size: 14px;
+      }
+      .results-hero-stats {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .hero-stat {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 12px;
+      }
+      .hero-stat-label {
+        margin-bottom: 0;
+      }
+      .bet-card {
+        flex-wrap: wrap;
+      }
+      .bet-value-box {
+        width: 100%;
+        min-width: 0;
+        border-left: none;
+        border-top: 1px solid rgba(255,255,255,0.06);
+        padding-left: 0;
+        padding-top: 10px;
+        margin-top: 2px;
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      .value-sub {
+        margin-top: 0;
+      }
+      .formula-pill {
+        display: none;
+      }
+      .upload-btn .btn-sub {
+        display: none;
+      }
+    }
+
+    @media (min-width: 481px) {
+      .app {
+        padding-top: 10px;
+      }
+    }
+
+    /* ===== Live data / settings additions ===== */
+    .header-pill-wrap { display:flex; align-items:center; gap:8px; margin-top:4px; flex-shrink:0; }
+    .data-status-badge {
+      margin-top: 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.03);
+      color: var(--text-muted);
+      width: fit-content;
+      max-width: 100%;
+    }
+    .data-status-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: #7f8b96; flex-shrink:0; }
+    .data-status-badge.live .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(45,214,122,0.12); }
+    .data-status-badge.cached .dot { background: #f2c14e; box-shadow: 0 0 0 3px rgba(242,193,78,0.12); }
+    .data-status-badge.manual .dot { background: #b088f9; box-shadow: 0 0 0 3px rgba(176,136,249,0.12); }
+    .source-badge { display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border-radius:999px; font-size:9px; font-weight:800; letter-spacing:0.06em; text-transform:uppercase; border:1px solid transparent; flex-shrink:0; }
+    .source-badge.live { color:#8ff0ba; background:rgba(45,214,122,0.12); border-color:rgba(45,214,122,0.22); }
+    .source-badge.cached { color:#f7d98a; background:rgba(242,193,78,0.12); border-color:rgba(242,193,78,0.22); }
+    .source-badge.manual { color:#d7c2ff; background:rgba(176,136,249,0.12); border-color:rgba(176,136,249,0.22); }
+    .live-score { display:inline-flex; align-items:center; gap:8px; font-size:12px; font-weight:700; color: var(--text); padding:5px 8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.05); border-radius:8px; }
+    .live-score .minute { color: var(--accent); font-weight:700; }
+    .live-dot { width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px rgba(45,214,122,0.12); animation:pulse 1.6s infinite; flex-shrink:0; }
+    .form-row { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.07); display: flex; flex-direction: column; gap: 8px; }
+    .team-form-line { display:flex; align-items:center; gap:8px; min-width:0; }
+    .team-form-name { width: 72px; flex-shrink:0; font-size:10px; color:var(--text-muted); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .form-dots { display:flex; align-items:center; gap:4px; }
+    .form-dot { width:16px; height:16px; border-radius:4px; font-size:8px; font-weight:800; display:flex; align-items:center; justify-content:center; line-height:1; }
+    .form-dot.w { background:rgba(45,214,122,0.18); color:#7ee8ad; }
+    .form-dot.d { background:rgba(242,193,78,0.16); color:#f3d37f; }
+    .form-dot.l { background:rgba(239,106,94,0.16); color:#f29a92; }
+    .form-dot.n { background:rgba(255,255,255,0.06); color:var(--text-dim); }
+    .form-gfga { margin-left:auto; font-size:10px; color:var(--text-dim); white-space:nowrap; }
+    .card-insights { margin-top: 10px; display:flex; flex-wrap:wrap; gap:6px; }
+    .insight-chip { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border-radius:7px; font-size:10px; font-weight:600; border:1px solid rgba(255,255,255,0.06); background:rgba(255,255,255,0.03); color:var(--text-muted); }
+    .insight-chip.warn { color:#ffd28a; background:rgba(242,193,78,0.1); border-color:rgba(242,193,78,0.18); }
+    .insight-chip.ok { color:#9ddfc0; background:rgba(45,214,122,0.08); border-color:rgba(45,214,122,0.16); }
+    .insight-chip.info { color:#c6d8ec; background:rgba(90,167,255,0.08); border-color:rgba(90,167,255,0.16); }
+    .insight-chip.manual { color:#d7c2ff; background:rgba(176,136,249,0.1); border-color:rgba(176,136,249,0.18); }
+    /* Settings screen */
+    .settings-screen { display:none; padding-bottom: 24px; }
+    .settings-screen.active { display:block; }
+    .settings-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-bottom: 14px; }
+    .settings-card-title { font-size:14px; font-weight:700; color:var(--text); margin-bottom:6px; }
+    .settings-card-desc { font-size:12px; color:var(--text-muted); line-height:1.6; margin-bottom:14px; }
+    .settings-label { display:block; font-size:11px; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:8px; }
+    .settings-input, .settings-textarea { width:100%; background:#10161c; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:12px 13px; font-family:inherit; font-size:14px; outline:none; transition:border-color var(--transition), box-shadow var(--transition); }
+    .settings-input:focus, .settings-textarea:focus { border-color:rgba(45,214,122,0.45); box-shadow:0 0 0 3px rgba(45,214,122,0.08); }
+    .settings-textarea { min-height: 84px; resize: vertical; line-height:1.5; }
+    .settings-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .settings-row .settings-input { flex:1; min-width:0; }
+    .btn-secondary { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all var(--transition); white-space: nowrap; }
+    .btn-secondary:hover { background: var(--surface-3); border-color: #445161; }
+    .btn-secondary.primary { background: rgba(45,214,122,0.12); color: #9eeec2; border-color: rgba(45,214,122,0.25); }
+    .settings-meta { margin-top: 12px; padding: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.04); border-radius: 10px; font-size: 12px; color: var(--text-muted); line-height: 1.7; }
+    .settings-meta strong { color: var(--text); font-weight:600; }
+    .toggle-line { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+    .toggle-line label { font-size:14px; font-weight:600; color:var(--text); display:block; margin-bottom:4px; }
+    .toggle-line p { font-size:12px; color:var(--text-muted); line-height:1.55; }
+    .refresh-field { margin-top:14px; }
+    .refresh-field-label { display:block; font-size:12px; font-weight:600; color:var(--text); margin-bottom:7px; }
+    .refresh-input-wrap { display:flex; align-items:center; gap:9px; }
+    .refresh-input { width:82px; padding:11px 12px; border-radius:10px; border:1px solid var(--border-light); background:var(--surface-2); color:var(--text); font-family:inherit; font-size:14px; font-weight:700; outline:none; }
+    .refresh-input:focus { border-color:rgba(45,214,122,0.45); box-shadow:0 0 0 3px rgba(45,214,122,0.08); }
+    .refresh-unit { font-size:12px; color:var(--text-muted); }
+    .preset-row { display:flex; gap:7px; flex-wrap:wrap; margin-top:10px; }
+    .preset-btn { padding:8px 10px; border-radius:999px; border:1px solid var(--border-light); background:rgba(255,255,255,0.03); color:var(--text-muted); font-family:inherit; font-size:11px; font-weight:700; cursor:pointer; transition:all var(--transition); }
+    .preset-btn:hover, .preset-btn.active { color:#9eeec2; background:rgba(45,214,122,0.12); border-color:rgba(45,214,122,0.25); }
+    .countdown-line { margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:12px; color:var(--text-muted); }
+    .countdown-line strong { color:#9eeec2; font-variant-numeric:tabular-nums; font-size:14px; }
+    .interval-warning { margin-top:10px; padding:10px 12px; border-radius:9px; background:rgba(242,193,78,0.10); border:1px solid rgba(242,193,78,0.22); color:#f7d98a; font-size:11px; line-height:1.55; display:none; }
+    .interval-warning.visible { display:block; }
+    .home-auto-refresh { margin-top:7px; font-size:11px; color:var(--text-muted); }
+    .home-auto-refresh strong { color:#bcefd5; font-weight:600; }
+    .result-team-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#fff; padding:2px; border:1px solid rgba(255,255,255,0.14); vertical-align:middle; }
+    .result-team-wrap { display:inline-flex; align-items:center; gap:8px; }
+    .toggle { width: 44px; height: 26px; appearance:none; -webkit-appearance:none; background:#3a4550; border-radius:999px; position:relative; outline:none; cursor:pointer; flex-shrink:0; margin-top:2px; transition: background var(--transition); }
+    .toggle::after { content:''; position:absolute; width:20px; height:20px; border-radius:50%; background:#fff; top:3px; left:3px; transition: transform var(--transition); }
+    .toggle:checked { background: #24b868; }
+    .toggle:checked::after { transform: translateX(18px); }
+    .manual-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+    @media (max-width: 420px) { .manual-grid { grid-template-columns:1fr; } }
+    .settings-divider { height:1px; background:rgba(255,255,255,0.06); margin:14px 0; }
+    .tiny-note { font-size:11px; color:var(--text-dim); line-height:1.6; margin-top:10px; }
+    .value-source-badge { display:inline-flex; align-items:center; gap:6px; margin-left:8px; padding:4px 8px; border-radius:999px; font-size:10px; font-weight:700; vertical-align:middle; }
+    .value-source-badge.cached { color:#f7d98a; background:rgba(242,193,78,0.12); border:1px solid rgba(242,193,78,0.2); }
+    .value-source-badge.manual { color:#d7c2ff; background:rgba(176,136,249,0.12); border:1px solid rgba(176,136,249,0.2); }
+    .value-source-badge.live { color:#8ff0ba; background:rgba(45,214,122,0.12); border:1px solid rgba(45,214,122,0.2); }
+    .value-source-badge.baseline { color:#c7d3df; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); }
+  </style>
+</head>
+<body>
+  <div class="app">
+
+    <!-- ==================== HOME SCREEN ==================== -->
+    <div id="homeScreen">
+      <header class="header">
+        <div class="brand">
+          <div class="logo-row">
+            <div class="logo-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M4 16.5L9 11.5L13 15.5L21 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M16 6.5H21V11.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="wordmark">Value<span>Edge</span></div>
+          </div>
+          <p class="tagline">Find the edge. Bet smarter.</p>
+        </div>
+        <div class="header-pill-wrap">
+          <div class="header-pill">
+            <span class="dot"></span>
+            <span>Model live</span>
+          </div>
+          <button class="icon-btn" id="settingsBtn" type="button" aria-label="Open settings" title="Settings">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M12 8.5C10.067 8.5 8.5 10.067 8.5 12C8.5 13.933 10.067 15.5 12 15.5C13.933 15.5 15.5 13.933 15.5 12C15.5 10.067 13.933 8.5 12 8.5Z" stroke="currentColor" stroke-width="1.7"/>
+              <path d="M19 12C19 12.7 18.87 13.37 18.64 14L20.2 15.3L18.8 17.7L16.9 17C16.36 17.52 15.72 17.94 15 18.22L14.7 20.2H11.9L11.6 18.22C10.88 17.94 10.24 17.52 9.7 17L7.8 17.7L6.4 15.3L7.96 14C7.73 13.37 7.6 12.7 7.6 12C7.6 11.3 7.73 10.63 7.96 10L6.4 8.7L7.8 6.3L9.7 7C10.24 6.48 10.88 6.06 11.6 5.78L11.9 3.8H14.7L15 5.78C15.72 6.06 16.36 6.48 16.9 7L18.8 6.3L20.2 8.7L18.64 10C18.87 10.63 19 11.3 19 12Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="summary-strip">
+        <div class="summary-left">
+          <div class="summary-label">Today's best edge</div>
+          <div class="summary-value"><span class="green">+14.8%</span> value</div>
+          <div id="dataStatusBadge" class="data-status-badge cached"><span class="dot" aria-hidden="true"></span><span class="text">CACHED · demo data</span></div>
+          <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
+        </div>
+        <div class="summary-right">
+          <strong>3 sports</strong>
+          <span>Odds-powered picks</span>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h1 class="section-title">Matches</h1>
+          <p class="section-sub">Pick a game, then scan your odds slip</p>
+        </div>
+        <div class="live-count">
+          <span class="ping"></span>
+          <span id="matchCount">3 matches</span>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Sports">
+        <button class="tab active" data-sport="soccer" aria-pressed="true">
+          <span class="tab-icon" aria-hidden="true">⚽</span>
+          <span>Soccer</span>
+        </button>
+        <button class="tab" data-sport="rugby" aria-pressed="false">
+          <span class="tab-icon" aria-hidden="true">🏉</span>
+          <span>Rugby</span>
+        </button>
+        <button class="tab" data-sport="cricket" aria-pressed="false">
+          <span class="tab-icon" aria-hidden="true">🏏</span>
+          <span>Cricket</span>
+        </button>
+      </nav>
+
+      <div class="filters" aria-label="Match filters">
+        <div class="filter-row">
+          <div class="filter-field">
+            <label class="filter-label" for="leagueSelect">League</label>
+            <select class="filter-select" id="leagueSelect">
+              <option value="all">All Leagues</option>
+            </select>
+          </div>
+          <div class="filter-field">
+            <label class="filter-label" for="countrySelect">Country</label>
+            <select class="filter-select" id="countrySelect">
+              <option value="all">All Countries</option>
+            </select>
+          </div>
+        </div>
+        <div class="filter-field search-wrap">
+          <label class="filter-label" for="matchSearch">Search matches</label>
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M21 21L16.65 16.65M19 11C19 15.4183 15.4183 19 11 19C6.58172 19 3 15.4183 3 11C3 6.58172 6.58172 3 11 3C15.4183 3 19 6.58172 19 11Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <input class="filter-input" id="matchSearch" type="search" placeholder="Team, league, country..." autocomplete="off" spellcheck="false">
+        </div>
+        <div class="filter-meta">
+          <span class="filter-meta-text" id="filterMetaText">Showing all leagues</span>
+          <button class="filter-clear" id="clearFiltersBtn" type="button">Clear filters</button>
+        </div>
+      </div>
+
+      <div class="match-list" id="matchList" aria-live="polite">
+        <!-- Match cards rendered by JS -->
+      </div>
+
+      <div class="action-panel">
+        <div class="action-panel-head">
+          <h2 class="action-panel-title">Scan your odds</h2>
+          <p class="action-panel-desc">Upload a screenshot from your bookmaker. We'll read the odds and rank the best value bets for your selected match.</p>
+        </div>
+
+        <div class="selected-match-note empty" id="selectedNote">
+          <div class="note-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 5V19M12 5L7 10M12 5L17 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="note-text" id="selectedNoteText">Select a match above to get started.</div>
+        </div>
+
+        <input type="file" id="oddsInput" accept="image/*" capture="environment">
+
+        <button class="upload-btn" id="uploadBtn">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M23 19C23 19.5304 22.7893 20.0391 22.4142 20.4142C22.0391 20.7893 21.5304 21 21 21H3C2.46957 21 1.96086 20.7893 1.58579 20.4142C1.21071 20.0391 1 19.5304 1 19V8C1 7.46957 1.21071 6.96086 1.58579 6.58579C1.96086 6.21071 2.46957 6 3 6H7L9 3H15L17 6H21C21.5304 6 22.0391 6.21071 22.4142 6.58579C22.7893 6.96086 23 7.46957 23 8V19Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 17C14.2091 17 16 15.2091 16 13C16 10.7909 14.2091 9 12 9C9.79086 9 8 10.7909 8 13C8 15.2091 9.79086 17 12 17Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Upload Odds Screenshot</span>
+          <span class="btn-sub">camera or gallery</span>
+        </button>
+
+        <p class="action-footnote">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M12 9V13M12 17H12.01M10.29 3.86L1.82 18C1.64537 18.3024 1.55296 18.6453 1.55199 18.9945C1.55101 19.3437 1.6415 19.6871 1.81445 19.9905C1.98739 20.2939 2.23675 20.5467 2.53773 20.7239C2.83871 20.9011 3.18082 20.9962 3.53 21H20.47C20.8192 20.9962 21.1613 20.9011 21.4623 20.7239C21.7633 20.5467 22.0126 20.2939 22.1856 19.9905C22.3585 19.6871 22.449 19.3437 22.448 18.9945C22.447 18.6453 22.3546 18.3024 22.18 18L13.71 3.86C13.5317 3.56611 13.2807 3.32312 12.9812 3.15448C12.6817 2.98585 12.3437 2.89725 12 2.89725C11.6563 2.89725 11.3183 2.98585 11.0188 3.15448C10.7193 3.32312 10.4683 3.56611 10.29 3.86Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Demo mode: odds are extracted from a sample slip for this preview.</span>
+        </p>
+      </div>
+
+      <footer class="footer">
+        <div class="footer-brand">ValueEdge</div>
+        <div>Model probabilities are illustrative. Always bet responsibly.</div>
+      </footer>
+    </div>
+
+    <!-- ==================== SETTINGS SCREEN ==================== -->
+    <div id="settingsScreen" class="settings-screen" aria-live="polite">
+      <div class="results-topbar">
+        <button class="back-btn" id="settingsBackBtn" aria-label="Back to matches">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Back</span>
+        </button>
+        <div class="results-topbar-right">
+          <span class="mini-brand">Value<span>Edge</span></span>
+        </div>
+      </div>
+
+      <div class="results-hero" style="margin-bottom:16px;">
+        <p class="results-kicker">Live data & settings</p>
+        <h1 class="results-title">Connect real match data</h1>
+        <p class="results-match-line" style="margin-top:8px; color:var(--text-muted);">Use API-Football when available, fall back to cached/manual form, and keep the model working offline.</p>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">API-Football key</div>
+        <p class="settings-card-desc">Paste your API-Football key to fetch live scores, fixtures, injuries and lineups. The key is stored locally in this browser.</p>
+        <label class="settings-label" for="apiKeyInput">API key</label>
+        <div class="settings-row">
+          <input id="apiKeyInput" class="settings-input" type="password" placeholder="Paste API-Football key" autocomplete="off" spellcheck="false">
+          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button">Save key</button>
+        </div>
+        <div class="tiny-note">Tip: leave blank to use the default/demo key configured by the live-data module (if any).</div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Live data refresh</div>
+        <p class="settings-card-desc">Fetch the latest matches and merge them into the Match Centre. If the API fails, ValueEdge uses cached or manual form data.</p>
+        <div class="settings-row" style="margin-bottom:14px;">
+          <button id="refreshLiveBtn" class="btn-secondary primary" type="button">Refresh Live Data Now</button>
+        </div>
+        <div class="toggle-line">
+          <div>
+            <label for="autoRefreshToggle">Auto-refresh</label>
+            <p>Keep scores and match status updated while the app stays open.</p>
+          </div>
+          <input id="autoRefreshToggle" class="toggle" type="checkbox">
+        </div>
+
+        <div class="refresh-field">
+          <label class="refresh-field-label" for="refreshIntervalInput">Auto-refresh every:</label>
+          <div class="refresh-input-wrap">
+            <input id="refreshIntervalInput" class="refresh-input" type="number" min="1" max="120" step="1" value="5" inputmode="numeric">
+            <span class="refresh-unit">minutes (1–120)</span>
+          </div>
+          <div class="preset-row" aria-label="Quick refresh presets">
+            <button class="preset-btn" type="button" data-minutes="1">1 min</button>
+            <button class="preset-btn" type="button" data-minutes="5">5 min</button>
+            <button class="preset-btn" type="button" data-minutes="15">15 min</button>
+            <button class="preset-btn" type="button" data-minutes="30">30 min</button>
+            <button class="preset-btn" type="button" data-minutes="60">60 min</button>
+          </div>
+          <div class="interval-warning" id="refreshIntervalWarning">1 min will use API fast - 100 requests/day limit. Use 5-15 min for matches.</div>
+          <div class="countdown-line">
+            <span>Next refresh in</span>
+            <strong id="nextRefreshCountdown">--:--</strong>
+          </div>
+        </div>
+
+        <div class="settings-meta">
+          <div><strong>Last updated:</strong> <span id="settingsLastUpdated">Never</span></div>
+          <div><strong>API usage:</strong> <span id="apiUsageText">Unknown</span></div>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-card-title">Manual fallback form</div>
+        <p class="settings-card-desc">If APIs fail, the model can use manually entered recent results. Enter last 5 matches as goals for-against pairs.</p>
+        <div class="manual-grid">
+          <div>
+            <label class="settings-label" for="manualHomeTeam">Team name</label>
+            <input id="manualHomeTeam" class="settings-input" type="text" placeholder="e.g. Arsenal" autocomplete="off">
+          </div>
+          <div>
+            <label class="settings-label" for="manualAwayTeam">Second team (optional)</label>
+            <input id="manualAwayTeam" class="settings-input" type="text" placeholder="e.g. Chelsea" autocomplete="off">
+          </div>
+        </div>
+        <label class="settings-label" for="manualFormInput">Last 5 form (GF-GA)</label>
+        <textarea id="manualFormInput" class="settings-textarea" placeholder="2-1, 0-0, 3-2, 1-1, 2-0 (goals for-against for this team)"></textarea>
+        <div class="settings-row" style="margin-top:12px;">
+          <button id="saveManualFormBtn" class="btn-secondary" type="button">Save Manual Form</button>
+        </div>
+        <div class="tiny-note">Manual data is used when APIs fail or when no live/cached form is available for a team. It is saved locally on this device.</div>
+      </div>
+    </div>
+    <!-- ==================== RESULTS SCREEN ==================== -->
+    <div id="resultsScreen" class="results-screen" aria-live="polite">
+      <div class="results-topbar">
+        <button class="back-btn" id="backBtn" aria-label="Back to matches">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Back</span>
+        </button>
+        <div class="results-topbar-right">
+          <strong>ValueEdge</strong>
+          <span id="resultsTimestamp">Just now</span>
+        </div>
+      </div>
+
+      <div class="results-hero">
+        <div class="results-eyebrow">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M13 2L3 14H12L11 22L21 10H12L13 2Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Analysis complete</span>
+        </div>
+        <h2 class="results-title">Top 5 Value Bets</h2>
+        <p class="results-match" id="resultsMatchLine"><!-- filled by JS --></p>
+
+        <div class="results-hero-stats">
+          <div class="hero-stat">
+            <div class="hero-stat-label">Best edge</div>
+            <div class="hero-stat-value accent" id="statBestEdge">+0.0%</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-label">Markets scanned</div>
+            <div class="hero-stat-value" id="statMarkets">0</div>
+          </div>
+          <div class="hero-stat">
+            <div class="hero-stat-label">Value picks</div>
+            <div class="hero-stat-value gold" id="statPicks">0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scan-card">
+        <div id="scanThumbWrap">
+          <div class="scan-thumb-placeholder" id="scanThumbPlaceholder" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M4 16L8.586 11.414C8.96106 11.0391 9.46967 10.8284 10 10.8284C10.5303 10.8284 11.0389 11.0391 11.414 11.414L16 16M14 14L15.586 12.414C15.9611 12.0391 16.4697 11.8284 17 11.8284C17.5303 11.8284 18.0389 12.0391 18.414 12.414L20 14M14 8H14.01M6 20H18C18.5304 20 19.0391 19.7893 19.4142 19.4142C19.7893 19.0391 20 18.5304 20 18V6C20 5.46957 19.7893 4.96086 19.4142 4.58579C19.0391 4.21071 18.5304 4 18 4H6C5.46957 4 4.96086 4.21071 4.58579 4.58579C4.21071 4.96086 4 5.46957 4 6V18C4 18.5304 4.21071 19.0391 4.58579 19.4142C4.96086 19.7893 5.46957 20 6 20Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <img id="scanThumb" class="scan-thumb" alt="Uploaded odds screenshot" style="display:none;">
+        </div>
+        <div class="scan-info">
+          <div class="scan-title">
+            <span>Odds slip scanned</span>
+            <span class="scan-badge">READ</span>
+          </div>
+          <p class="scan-desc" id="scanDesc">We extracted bookmaker odds and compared them against our model probabilities.</p>
+          <div class="scan-meta" id="scanMeta">Source: Uploaded screenshot</div>
+        </div>
+      </div>
+
+      <div class="bets-section-head">
+        <div>
+          <h3 class="bets-title">Ranked by value</h3>
+          <p class="bets-sub">Higher value means a bigger edge vs. the odds</p>
+        </div>
+        <div class="formula-pill">V = (P × Odds) − 1</div>
+      </div>
+
+      <div class="bet-list" id="betList">
+        <!-- Bet cards rendered by JS -->
+      </div>
+
+      <div class="results-note">
+        <strong>How to read this:</strong> Value = (Our Prob × Odds) − 1. It shows how much the odds overpay relative to our model probability. A value of <strong>+10%</strong> means the bet is estimated to return 10% more than fair odds over the long run. Positive value does not guarantee a win.
+      </div>
+
+      <div class="results-actions">
+        <button class="btn-secondary" id="rescanBtn">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M23 19C23 19.5304 22.7893 20.0391 22.4142 20.4142C22.0391 20.7893 21.5304 21 21 21H3C2.46957 21 1.96086 20.7893 1.58579 20.4142C1.21071 20.0391 1 19.5304 1 19V8C1 7.46957 1.21071 6.96086 1.58579 6.58579C1.96086 6.21071 2.46957 6 3 6H7L9 3H15L17 6H21C21.5304 6 22.0391 6.21071 22.4142 6.58579C22.7893 6.96086 23 7.46957 23 8V19Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 17C14.2091 17 16 15.2091 16 13C16 10.7909 14.2091 9 12 9C9.79086 9 8 10.7909 8 13C8 15.2091 9.79086 17 12 17Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Scan another slip</span>
+        </button>
+      </div>
+
+      <footer class="footer">
+        <div class="footer-brand">ValueEdge</div>
+        <div>For informational use only. 18+ Bet responsibly.</div>
+      </footer>
+    </div>
+
+  </div>
+
+  <!-- Analyzing overlay -->
+  <div class="analyzing-overlay" id="analyzingOverlay" aria-hidden="true">
+    <div class="analyzing-card" role="dialog" aria-label="Analyzing odds">
+      <div class="analyzing-visual">
+        <div class="spinner-ring"></div>
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M9 3H5C3.89543 3 3 3.89543 3 5V9M9 21H5C3.89543 21 3 20.1046 3 19V15M15 3H19C20.1046 3 21 3.89543 21 5V9M15 21H19C20.1046 21 21 20.1046 21 19V15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M8 12H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h3 class="analyzing-title">Reading your odds</h3>
+      <p class="analyzing-desc" id="analyzingDesc">Scanning the screenshot for markets and prices...</p>
+      <div class="progress-track">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="analyzing-steps">
+        <div class="analyzing-step" id="step1"><span class="step-dot"></span><span>Detecting odds from screenshot</span></div>
+        <div class="analyzing-step" id="step2"><span class="step-dot"></span><span>Matching markets to the game</span></div>
+        <div class="analyzing-step" id="step3"><span class="step-dot"></span><span>Calculating value edges</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="logos.js"></script>
+  <script src="live-data.js"></script>
+  <script>
+    // -----------------------------
+    // Data (leagues.js embedded)
+    // -----------------------------
+    // League registry: league_name, country, sport, avg, home_advantage
+    // avg = league average goals (soccer), points (rugby), or runs (cricket T20/limited overs) used by the model.
+    const LEAGUES = [
+      // Soccer - South Africa
+      { id: 'sa-psl', league_name: 'PSL', country: 'South Africa', flag: '🇿🇦', sport: 'soccer', avg: 2.1, home_advantage: 0.18, unit: 'goals' },
+      { id: 'sa-motsepe', league_name: 'Motsepe Foundation Championship', country: 'South Africa', flag: '🇿🇦', sport: 'soccer', avg: 2.2, home_advantage: 0.20, unit: 'goals' },
+      { id: 'sa-nedbank', league_name: 'Nedbank Cup', country: 'South Africa', flag: '🇿🇦', sport: 'soccer', avg: 2.4, home_advantage: 0.12, unit: 'goals' },
+      // Soccer - England
+      { id: 'eng-epl', league_name: 'Premier League', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.8, home_advantage: 0.14, unit: 'goals' },
+      { id: 'eng-champ', league_name: 'Championship', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.6, home_advantage: 0.16, unit: 'goals' },
+      { id: 'eng-l1', league_name: 'League 1', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.5, home_advantage: 0.17, unit: 'goals' },
+      { id: 'eng-l2', league_name: 'League 2', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.5, home_advantage: 0.17, unit: 'goals' },
+      { id: 'eng-facup', league_name: 'FA Cup', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.9, home_advantage: 0.12, unit: 'goals' },
+      { id: 'eng-efl', league_name: 'Carabao Cup', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'soccer', avg: 2.9, home_advantage: 0.10, unit: 'goals' },
+      // Spain
+      { id: 'esp-laliga', league_name: 'La Liga', country: 'Spain', flag: '🇪🇸', sport: 'soccer', avg: 2.6, home_advantage: 0.15, unit: 'goals' },
+      { id: 'esp-laliga2', league_name: 'La Liga 2', country: 'Spain', flag: '🇪🇸', sport: 'soccer', avg: 2.2, home_advantage: 0.16, unit: 'goals' },
+      { id: 'esp-cdr', league_name: 'Copa del Rey', country: 'Spain', flag: '🇪🇸', sport: 'soccer', avg: 2.7, home_advantage: 0.12, unit: 'goals' },
+      // Italy
+      { id: 'ita-seriea', league_name: 'Serie A', country: 'Italy', flag: '🇮🇹', sport: 'soccer', avg: 2.6, home_advantage: 0.15, unit: 'goals' },
+      { id: 'ita-serieb', league_name: 'Serie B', country: 'Italy', flag: '🇮🇹', sport: 'soccer', avg: 2.4, home_advantage: 0.16, unit: 'goals' },
+      { id: 'ita-coppa', league_name: 'Coppa Italia', country: 'Italy', flag: '🇮🇹', sport: 'soccer', avg: 2.6, home_advantage: 0.12, unit: 'goals' },
+      // Germany
+      { id: 'ger-bundes', league_name: 'Bundesliga', country: 'Germany', flag: '🇩🇪', sport: 'soccer', avg: 3.2, home_advantage: 0.14, unit: 'goals' },
+      { id: 'ger-bundes2', league_name: '2. Bundesliga', country: 'Germany', flag: '🇩🇪', sport: 'soccer', avg: 3.0, home_advantage: 0.15, unit: 'goals' },
+      { id: 'ger-dfb', league_name: 'DFB Pokal', country: 'Germany', flag: '🇩🇪', sport: 'soccer', avg: 3.3, home_advantage: 0.10, unit: 'goals' },
+      // France
+      { id: 'fra-l1', league_name: 'Ligue 1', country: 'France', flag: '🇫🇷', sport: 'soccer', avg: 2.7, home_advantage: 0.14, unit: 'goals' },
+      { id: 'fra-l2', league_name: 'Ligue 2', country: 'France', flag: '🇫🇷', sport: 'soccer', avg: 2.4, home_advantage: 0.16, unit: 'goals' },
+      { id: 'fra-cdf', league_name: 'Coupe de France', country: 'France', flag: '🇫🇷', sport: 'soccer', avg: 2.8, home_advantage: 0.11, unit: 'goals' },
+      // Other Europe / world domestic
+      { id: 'por-primeira', league_name: 'Primeira Liga', country: 'Portugal', flag: '🇵🇹', sport: 'soccer', avg: 2.7, home_advantage: 0.16, unit: 'goals' },
+      { id: 'ned-ered', league_name: 'Eredivisie', country: 'Netherlands', flag: '🇳🇱', sport: 'soccer', avg: 3.1, home_advantage: 0.15, unit: 'goals' },
+      { id: 'bel-pro', league_name: 'Pro League', country: 'Belgium', flag: '🇧🇪', sport: 'soccer', avg: 2.9, home_advantage: 0.14, unit: 'goals' },
+      { id: 'sco-prem', league_name: 'Premiership', country: 'Scotland', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', sport: 'soccer', avg: 2.9, home_advantage: 0.16, unit: 'goals' },
+      { id: 'tur-super', league_name: 'Super Lig', country: 'Turkey', flag: '🇹🇷', sport: 'soccer', avg: 2.8, home_advantage: 0.20, unit: 'goals' },
+      { id: 'bra-seriea', league_name: 'Serie A', country: 'Brazil', flag: '🇧🇷', sport: 'soccer', avg: 2.4, home_advantage: 0.20, unit: 'goals' },
+      { id: 'arg-primera', league_name: 'Primera Division', country: 'Argentina', flag: '🇦🇷', sport: 'soccer', avg: 2.2, home_advantage: 0.22, unit: 'goals' },
+      { id: 'usa-mls', league_name: 'MLS', country: 'USA', flag: '🇺🇸', sport: 'soccer', avg: 2.9, home_advantage: 0.18, unit: 'goals' },
+      { id: 'mex-ligamx', league_name: 'Liga MX', country: 'Mexico', flag: '🇲🇽', sport: 'soccer', avg: 2.7, home_advantage: 0.20, unit: 'goals' },
+      { id: 'sau-pro', league_name: 'Pro League', country: 'Saudi Arabia', flag: '🇸🇦', sport: 'soccer', avg: 2.9, home_advantage: 0.18, unit: 'goals' },
+      // Europe competitions
+      { id: 'eur-ucl', league_name: 'Champions League', country: 'Europe', flag: '🇪🇺', sport: 'soccer', avg: 3.0, home_advantage: 0.12, unit: 'goals' },
+      { id: 'eur-uel', league_name: 'Europa League', country: 'Europe', flag: '🇪🇺', sport: 'soccer', avg: 2.9, home_advantage: 0.12, unit: 'goals' },
+      { id: 'eur-uecl', league_name: 'Conference League', country: 'Europe', flag: '🇪🇺', sport: 'soccer', avg: 2.8, home_advantage: 0.12, unit: 'goals' },
+      { id: 'eur-euroq', league_name: 'Euro 2028 Qualifiers', country: 'Europe', flag: '🇪🇺', sport: 'soccer', avg: 2.6, home_advantage: 0.18, unit: 'goals' },
+      // Africa
+      { id: 'caf-ccl', league_name: 'CAF Champions League', country: 'Africa', flag: '🌍', sport: 'soccer', avg: 2.2, home_advantage: 0.24, unit: 'goals' },
+      { id: 'caf-ccc', league_name: 'CAF Confederation Cup', country: 'Africa', flag: '🌍', sport: 'soccer', avg: 2.2, home_advantage: 0.24, unit: 'goals' },
+      { id: 'caf-afconq', league_name: 'AFCON Qualifiers', country: 'Africa', flag: '🌍', sport: 'soccer', avg: 2.3, home_advantage: 0.20, unit: 'goals' },
+      { id: 'caf-afcon', league_name: 'AFCON', country: 'Africa', flag: '🌍', sport: 'soccer', avg: 2.2, home_advantage: 0.16, unit: 'goals' },
+      // World
+      { id: 'fifa-wcq', league_name: 'World Cup Qualifiers', country: 'World', flag: '🌎', sport: 'soccer', avg: 2.6, home_advantage: 0.20, unit: 'goals' },
+      { id: 'fifa-wc26', league_name: 'World Cup 2026', country: 'World', flag: '🌎', sport: 'soccer', avg: 2.7, home_advantage: 0.10, unit: 'goals' },
+      { id: 'fifa-friendlies', league_name: 'Friendlies', country: 'World', flag: '🌎', sport: 'soccer', avg: 2.8, home_advantage: 0.08, unit: 'goals' },
+
+      // Rugby
+      { id: 'rug-urc', league_name: 'URC', country: 'South Africa', flag: '🇿🇦', sport: 'rugby', avg: 46.5, home_advantage: 4.5, unit: 'points' },
+      { id: 'rug-currie', league_name: 'Currie Cup', country: 'South Africa', flag: '🇿🇦', sport: 'rugby', avg: 49.0, home_advantage: 5.0, unit: 'points' },
+      { id: 'rug-sacup', league_name: 'SA Cup', country: 'South Africa', flag: '🇿🇦', sport: 'rugby', avg: 47.0, home_advantage: 4.5, unit: 'points' },
+      { id: 'rug-six', league_name: 'Six Nations', country: 'International', flag: '🌍', sport: 'rugby', avg: 44.0, home_advantage: 4.0, unit: 'points' },
+      { id: 'rug-rc', league_name: 'Rugby Championship', country: 'International', flag: '🌍', sport: 'rugby', avg: 48.0, home_advantage: 4.5, unit: 'points' },
+      { id: 'rug-autumn', league_name: 'Autumn Nations', country: 'International', flag: '🌍', sport: 'rugby', avg: 43.0, home_advantage: 3.5, unit: 'points' },
+      { id: 'rug-rwc', league_name: 'World Cup', country: 'International', flag: '🌍', sport: 'rugby', avg: 45.0, home_advantage: 2.0, unit: 'points' },
+      { id: 'rug-lions', league_name: 'British & Irish Lions', country: 'International', flag: '🦁', sport: 'rugby', avg: 44.0, home_advantage: 3.0, unit: 'points' },
+      { id: 'rug-prem', league_name: 'Premiership', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'rugby', avg: 50.0, home_advantage: 4.5, unit: 'points' },
+      { id: 'rug-top14', league_name: 'Top 14', country: 'France', flag: '🇫🇷', sport: 'rugby', avg: 45.0, home_advantage: 5.5, unit: 'points' },
+      { id: 'rug-prod2', league_name: 'Pro D2', country: 'France', flag: '🇫🇷', sport: 'rugby', avg: 43.0, home_advantage: 5.0, unit: 'points' },
+      { id: 'rug-urc-eur', league_name: 'URC (Ireland/Scotland/Wales)', country: 'Ireland/Scotland/Wales', flag: '🏳️', sport: 'rugby', avg: 46.0, home_advantage: 4.0, unit: 'points' },
+      { id: 'rug-srp', league_name: 'Super Rugby Pacific', country: 'New Zealand', flag: '🇳🇿', sport: 'rugby', avg: 55.0, home_advantage: 4.0, unit: 'points' },
+      { id: 'rug-npc', league_name: 'NPC', country: 'New Zealand', flag: '🇳🇿', sport: 'rugby', avg: 56.0, home_advantage: 4.5, unit: 'points' },
+      { id: 'rug-super-au', league_name: 'Super Rugby (Australia)', country: 'Australia', flag: '🇦🇺', sport: 'rugby', avg: 53.0, home_advantage: 4.0, unit: 'points' },
+      { id: 'rug-japan', league_name: 'League One', country: 'Japan', flag: '🇯🇵', sport: 'rugby', avg: 52.0, home_advantage: 3.5, unit: 'points' },
+      { id: 'rug-mlr', league_name: 'MLR', country: 'USA', flag: '🇺🇸', sport: 'rugby', avg: 51.0, home_advantage: 3.5, unit: 'points' },
+
+      // Cricket
+      { id: 'cri-sa20', league_name: 'SA20', country: 'South Africa', flag: '🇿🇦', sport: 'cricket', avg: 322.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-csa-t20', league_name: 'CSA T20', country: 'South Africa', flag: '🇿🇦', sport: 'cricket', avg: 305.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-sa-test', league_name: 'Test', country: 'South Africa', flag: '🇿🇦', sport: 'cricket', avg: 650.0, home_advantage: 25.0, unit: 'runs' },
+      { id: 'cri-sa-odi', league_name: 'ODI', country: 'South Africa', flag: '🇿🇦', sport: 'cricket', avg: 470.0, home_advantage: 12.0, unit: 'runs' },
+      { id: 'cri-ipl', league_name: 'IPL', country: 'India', flag: '🇮🇳', sport: 'cricket', avg: 350.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-ranji', league_name: 'Ranji Trophy', country: 'India', flag: '🇮🇳', sport: 'cricket', avg: 700.0, home_advantage: 30.0, unit: 'runs' },
+      { id: 'cri-ind-test', league_name: 'India Tests', country: 'India', flag: '🇮🇳', sport: 'cricket', avg: 640.0, home_advantage: 35.0, unit: 'runs' },
+      { id: 'cri-hundred', league_name: 'The Hundred', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'cricket', avg: 285.0, home_advantage: 7.0, unit: 'runs' },
+      { id: 'cri-blast', league_name: 'T20 Blast', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'cricket', avg: 330.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-county', league_name: 'County Championship', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'cricket', avg: 620.0, home_advantage: 20.0, unit: 'runs' },
+      { id: 'cri-eng-test', league_name: 'England Tests', country: 'England', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', sport: 'cricket', avg: 640.0, home_advantage: 20.0, unit: 'runs' },
+      { id: 'cri-bbl', league_name: 'Big Bash (BBL)', country: 'Australia', flag: '🇦🇺', sport: 'cricket', avg: 315.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-sheffield', league_name: 'Sheffield Shield', country: 'Australia', flag: '🇦🇺', sport: 'cricket', avg: 640.0, home_advantage: 25.0, unit: 'runs' },
+      { id: 'cri-aus-test', league_name: 'Australia Tests', country: 'Australia', flag: '🇦🇺', sport: 'cricket', avg: 660.0, home_advantage: 25.0, unit: 'runs' },
+      { id: 'cri-psl', league_name: 'PSL', country: 'Pakistan', flag: '🇵🇰', sport: 'cricket', avg: 330.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-super-smash', league_name: 'Super Smash', country: 'New Zealand', flag: '🇳🇿', sport: 'cricket', avg: 320.0, home_advantage: 7.0, unit: 'runs' },
+      { id: 'cri-cpl', league_name: 'CPL', country: 'West Indies', flag: '🏝️', sport: 'cricket', avg: 315.0, home_advantage: 7.0, unit: 'runs' },
+      { id: 'cri-bpl', league_name: 'BPL', country: 'Bangladesh', flag: '🇧🇩', sport: 'cricket', avg: 315.0, home_advantage: 9.0, unit: 'runs' },
+      { id: 'cri-lpl', league_name: 'LPL', country: 'Sri Lanka', flag: '🇱🇰', sport: 'cricket', avg: 325.0, home_advantage: 8.0, unit: 'runs' },
+      { id: 'cri-t20wc', league_name: 'T20 World Cup', country: 'International', flag: '🌍', sport: 'cricket', avg: 310.0, home_advantage: 5.0, unit: 'runs' },
+      { id: 'cri-odiwc', league_name: 'ODI World Cup', country: 'International', flag: '🌍', sport: 'cricket', avg: 500.0, home_advantage: 6.0, unit: 'runs' },
+      { id: 'cri-wtc', league_name: 'Test Championship', country: 'International', flag: '🌍', sport: 'cricket', avg: 640.0, home_advantage: 15.0, unit: 'runs' },
+      { id: 'cri-ct', league_name: 'Champions Trophy', country: 'International', flag: '🌍', sport: 'cricket', avg: 510.0, home_advantage: 6.0, unit: 'runs' },
+      { id: 'cri-asia', league_name: 'Asia Cup', country: 'International', flag: '🌏', sport: 'cricket', avg: 320.0, home_advantage: 6.0, unit: 'runs' }
+    ];
+
+    const LEAGUE_BY_ID = Object.fromEntries(LEAGUES.map(l => [l.id, l]));
+    function getLeague(leagueId) { return LEAGUE_BY_ID[leagueId] || null; }
+    function leagueAvgLabel(leagueId) {
+      const l = getLeague(leagueId);
+      if (!l) return '';
+      if (l.sport === 'soccer') return 'Avg goals: ' + l.avg.toFixed(1);
+      if (l.sport === 'rugby') return 'Avg points: ' + l.avg.toFixed(1);
+      return 'Avg runs: ' + (Number.isInteger(l.avg) ? l.avg : l.avg.toFixed(1));
+    }
+    function leagueContextLabel(leagueId) {
+      const l = getLeague(leagueId);
+      if (!l) return '';
+      const ha = (l.sport === 'soccer') ? ('Home adv: +' + l.home_advantage.toFixed(2) + 'g') : ('Home adv: +' + (Number.isInteger(l.home_advantage) ? l.home_advantage : l.home_advantage.toFixed(1)) + (l.sport === 'rugby' ? ' pts' : ' runs'));
+      return leagueAvgLabel(leagueId) + ' · ' + ha;
+    }
+
+    // Build match objects. Each match references a league by leagueId.
+    const MATCHES = {
+      soccer: [
+        { id: 'soc-psl-1', leagueId: 'sa-psl', time: 'Today, 17:30', status: 'upcoming', home: { name: 'Kaizer Chiefs', short: 'CHI', color: '#f4b400', text: '#1a1400', sub: 'Home' }, away: { name: 'Orlando Pirates', short: 'PIR', color: '#2a2f36', text: '#f2f5f7', sub: 'Away' }, venue: 'FNB Stadium', marketsNote: '1X2 • Goals • Cards', bets: [
+          { market: 'Match Result (1X2)', pick: 'Kaizer Chiefs to Win', odds: 2.40, prob: 0.45 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.10, prob: 0.30 },
+          { market: 'Match Result (1X2)', pick: 'Orlando Pirates to Win', odds: 3.20, prob: 0.28 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.95, prob: 0.56 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 2.20, prob: 0.49 },
+          { market: 'Double Chance', pick: 'Chiefs or Draw (1X)', odds: 1.36, prob: 0.75 }
+        ]},
+        { id: 'soc-psl-2', leagueId: 'sa-psl', time: 'Tomorrow, 20:00', status: 'upcoming', home: { name: 'Mamelodi Sundowns', short: 'SUN', color: '#ffcc32', text: '#1b2b10', sub: 'Home' }, away: { name: 'Stellenbosch FC', short: 'STB', color: '#7a1f2b', text: '#fff5f6', sub: 'Away' }, venue: 'Loftus Versfeld', marketsNote: '1X2 • Goals', bets: [
+          { market: 'Match Result (1X2)', pick: 'Mamelodi Sundowns to Win', odds: 1.55, prob: 0.70 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.90, prob: 0.20 },
+          { market: 'Match Result (1X2)', pick: 'Stellenbosch FC to Win', odds: 6.20, prob: 0.13 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 1.98, prob: 0.55 },
+          { market: 'Both Teams To Score', pick: 'BTTS - No', odds: 1.72, prob: 0.62 },
+          { market: 'Asian Handicap', pick: 'Sundowns -1.0', odds: 1.92, prob: 0.56 }
+        ]},
+        { id: 'soc-epl-1', leagueId: 'eng-epl', time: 'Sat, 14:30', status: 'upcoming', home: { name: 'Arsenal', short: 'ARS', color: '#d8343a', text: '#fff5f5', sub: 'Home' }, away: { name: 'Liverpool', short: 'LIV', color: '#b11f2f', text: '#fff5f5', sub: 'Away' }, venue: 'Emirates Stadium', marketsNote: '1X2 • Goals • Shots', bets: [
+          { market: 'Match Result (1X2)', pick: 'Arsenal to Win', odds: 2.10, prob: 0.52 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.50, prob: 0.25 },
+          { market: 'Match Result (1X2)', pick: 'Liverpool to Win', odds: 3.40, prob: 0.27 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 1.75, prob: 0.61 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.62, prob: 0.66 },
+          { market: 'Double Chance', pick: 'Arsenal or Draw (1X)', odds: 1.30, prob: 0.78 }
+        ]},
+        { id: 'soc-epl-3', leagueId: 'eng-epl', time: 'Sun, 19:45', status: 'upcoming', home: { name: 'Arsenal', short: 'ARS', color: '#d8343a', text: '#fff5f5', sub: 'Home' }, away: { name: 'Man City', short: 'MCI', color: '#6cabdd', text: '#082033', sub: 'Away' }, venue: 'Emirates Stadium', marketsNote: '1X2 • Goals • Test fixture', bets: [
+          { market: 'Match Result (1X2)', pick: 'Arsenal to Win', odds: 2.45, prob: 0.43 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.55, prob: 0.25 },
+          { market: 'Match Result (1X2)', pick: 'Man City to Win', odds: 2.85, prob: 0.36 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 1.72, prob: 0.62 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.60, prob: 0.67 },
+          { market: 'Double Chance', pick: 'Arsenal or Draw (1X)', odds: 1.40, prob: 0.72 }
+        ]},
+        { id: 'soc-epl-2', leagueId: 'eng-epl', time: 'Sun, 17:30', status: 'upcoming', home: { name: 'Man City', short: 'MCI', color: '#6cabdd', text: '#082033', sub: 'Home' }, away: { name: 'Chelsea', short: 'CHE', color: '#034694', text: '#f2f7ff', sub: 'Away' }, venue: 'Etihad Stadium', marketsNote: '1X2 • Goals', bets: [
+          { market: 'Match Result (1X2)', pick: 'Man City to Win', odds: 1.65, prob: 0.64 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 4.10, prob: 0.20 },
+          { market: 'Match Result (1X2)', pick: 'Chelsea to Win', odds: 5.00, prob: 0.18 },
+          { market: 'Over/Under 3.5 Goals', pick: 'Over 3.5 Goals', odds: 2.35, prob: 0.47 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.80, prob: 0.58 },
+          { market: 'Handicap', pick: 'Chelsea +1.5', odds: 1.85, prob: 0.58 }
+        ]},
+        { id: 'soc-laliga-1', leagueId: 'esp-laliga', time: 'Sat, 21:00', status: 'upcoming', home: { name: 'Real Madrid', short: 'RMA', color: '#f0f3f7', text: '#1a2230', sub: 'Home' }, away: { name: 'Barcelona', short: 'BAR', color: '#a50044', text: '#fff5f8', sub: 'Away' }, venue: 'Santiago Bernabéu', marketsNote: '1X2 • Goals • Cards', bets: [
+          { market: 'Match Result (1X2)', pick: 'Real Madrid to Win', odds: 2.25, prob: 0.47 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.40, prob: 0.27 },
+          { market: 'Match Result (1X2)', pick: 'Barcelona to Win', odds: 3.10, prob: 0.30 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 1.70, prob: 0.63 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.58, prob: 0.67 },
+          { market: 'Double Chance', pick: 'Real Madrid or Draw (1X)', odds: 1.34, prob: 0.76 }
+        ]},
+        { id: 'soc-ucl-1', leagueId: 'eur-ucl', time: 'Wed, 21:00', status: 'upcoming', home: { name: 'Bayern Munich', short: 'BAY', color: '#dc052d', text: '#fff5f6', sub: 'Home' }, away: { name: 'PSG', short: 'PSG', color: '#004170', text: '#f2f7ff', sub: 'Away' }, venue: 'Allianz Arena', marketsNote: '1X2 • Goals', bets: [
+          { market: 'Match Result (1X2)', pick: 'Bayern Munich to Win', odds: 1.95, prob: 0.55 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.70, prob: 0.23 },
+          { market: 'Match Result (1X2)', pick: 'PSG to Win', odds: 3.60, prob: 0.25 },
+          { market: 'Over/Under 3.5 Goals', pick: 'Over 3.5 Goals', odds: 2.05, prob: 0.52 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.52, prob: 0.69 },
+          { market: 'Both Teams To Score', pick: 'BTTS - No', odds: 2.45, prob: 0.36 }
+        ]},
+        { id: 'soc-mls-1', leagueId: 'usa-mls', time: 'Sun, 02:30', status: 'upcoming', home: { name: 'Inter Miami', short: 'MIA', color: '#f7b5cd', text: '#2a1020', sub: 'Home' }, away: { name: 'LAFC', short: 'LAF', color: '#101820', text: '#d4af37', sub: 'Away' }, venue: 'Chase Stadium', marketsNote: '1X2 • Goals', bets: [
+          { market: 'Match Result (1X2)', pick: 'Inter Miami to Win', odds: 2.05, prob: 0.52 },
+          { market: 'Match Result (1X2)', pick: 'Draw', odds: 3.60, prob: 0.24 },
+          { market: 'Match Result (1X2)', pick: 'LAFC to Win', odds: 3.30, prob: 0.27 },
+          { market: 'Over/Under 2.5 Goals', pick: 'Over 2.5 Goals', odds: 1.60, prob: 0.66 },
+          { market: 'Both Teams To Score', pick: 'BTTS - Yes', odds: 1.55, prob: 0.68 },
+          { market: 'Over/Under 3.5 Goals', pick: 'Over 3.5 Goals', odds: 2.20, prob: 0.49 }
+        ]}
+      ],
+      rugby: [
+        { id: 'rug-urc-1', leagueId: 'rug-urc', time: 'Sat, 15:05', status: 'upcoming', home: { name: 'Stormers', short: 'STO', color: '#2b6cb0', text: '#f2f7ff', sub: 'Home' }, away: { name: 'Bulls', short: 'BUL', color: '#4aa3df', text: '#06131f', sub: 'Away' }, venue: 'DHL Stadium', marketsNote: 'Match winner • Handicap • Totals', bets: [
+          { market: 'Match Winner', pick: 'Stormers to Win', odds: 1.72, prob: 0.63 },
+          { market: 'Match Winner', pick: 'Bulls to Win', odds: 2.25, prob: 0.41 },
+          { market: 'Handicap', pick: 'Bulls +4.5', odds: 1.90, prob: 0.58 },
+          { market: 'Handicap', pick: 'Stormers -4.5', odds: 1.90, prob: 0.46 },
+          { market: 'Total Points', pick: 'Over 44.5 Points', odds: 1.85, prob: 0.57 },
+          { market: 'Winning Margin', pick: 'Stormers by 1-12', odds: 2.80, prob: 0.34 }
+        ]},
+        { id: 'rug-urc-2', leagueId: 'rug-urc', time: 'Sat, 17:15', status: 'upcoming', home: { name: 'Leinster', short: 'LEI', color: '#1b4ea1', text: '#f2f7ff', sub: 'Home' }, away: { name: 'Munster', short: 'MUN', color: '#b3202a', text: '#fff5f5', sub: 'Away' }, venue: 'Aviva Stadium', marketsNote: 'Match winner • Handicap • Totals', bets: [
+          { market: 'Match Winner', pick: 'Leinster to Win', odds: 1.48, prob: 0.72 },
+          { market: 'Match Winner', pick: 'Munster to Win', odds: 2.75, prob: 0.33 },
+          { market: 'Handicap', pick: 'Munster +7.5', odds: 1.88, prob: 0.57 },
+          { market: 'Total Points', pick: 'Under 45.5 Points', odds: 1.90, prob: 0.55 },
+          { market: 'Total Points', pick: 'Over 45.5 Points', odds: 1.90, prob: 0.49 },
+          { market: 'Winning Margin', pick: 'Leinster by 1-12', odds: 2.60, prob: 0.36 }
+        ]},
+        { id: 'rug-six-1', leagueId: 'rug-six', time: 'Sat, 16:45', status: 'upcoming', home: { name: 'France', short: 'FRA', color: '#1f4ea3', text: '#f2f7ff', sub: 'Home' }, away: { name: 'Ireland', short: 'IRE', color: '#2f8f4e', text: '#f2fff7', sub: 'Away' }, venue: 'Stade de France', marketsNote: 'Match winner • Handicap • Totals', bets: [
+          { market: 'Match Winner', pick: 'France to Win', odds: 1.95, prob: 0.55 },
+          { market: 'Match Winner', pick: 'Ireland to Win', odds: 1.95, prob: 0.49 },
+          { market: 'Handicap', pick: 'Ireland +2.5', odds: 1.87, prob: 0.58 },
+          { market: 'Handicap', pick: 'France -2.5', odds: 1.95, prob: 0.46 },
+          { market: 'Total Points', pick: 'Under 43.5 Points', odds: 1.83, prob: 0.58 },
+          { market: 'Winning Margin', pick: 'Either team by 1-7', odds: 2.10, prob: 0.45 }
+        ]},
+        { id: 'rug-prem-1', leagueId: 'rug-prem', time: 'Sun, 16:00', status: 'upcoming', home: { name: 'Saracens', short: 'SAR', color: '#1a1a1a', text: '#f2f5f7', sub: 'Home' }, away: { name: 'Harlequins', short: 'HAR', color: '#7ac143', text: '#10210a', sub: 'Away' }, venue: 'StoneX Stadium', marketsNote: 'Match winner • Handicap • Totals', bets: [
+          { market: 'Match Winner', pick: 'Saracens to Win', odds: 1.62, prob: 0.66 },
+          { market: 'Match Winner', pick: 'Harlequins to Win', odds: 2.35, prob: 0.38 },
+          { market: 'Handicap', pick: 'Harlequins +6.5', odds: 1.90, prob: 0.57 },
+          { market: 'Total Points', pick: 'Over 49.5 Points', odds: 1.85, prob: 0.58 },
+          { market: 'Total Points', pick: 'Under 49.5 Points', odds: 1.95, prob: 0.46 },
+          { market: 'Winning Margin', pick: 'Saracens by 1-12', odds: 2.70, prob: 0.35 }
+        ]}
+      ],
+      cricket: [
+        { id: 'cri-ipl-1', leagueId: 'cri-ipl', time: 'Sun, 16:00', status: 'upcoming', home: { name: 'Mumbai Indians', short: 'MI', color: '#2f6fd6', text: '#f2f7ff', sub: 'Home' }, away: { name: 'Chennai Super Kings', short: 'CSK', color: '#f2c14e', text: '#2a1f00', sub: 'Away' }, venue: 'Wankhede Stadium', marketsNote: 'Match winner • Runs • Sixes', bets: [
+          { market: 'Match Winner', pick: 'Mumbai Indians to Win', odds: 1.85, prob: 0.58 },
+          { market: 'Match Winner', pick: 'Chennai Super Kings to Win', odds: 2.05, prob: 0.46 },
+          { market: 'Total Match Sixes', pick: 'Over 14.5 Sixes', odds: 1.95, prob: 0.56 },
+          { market: '1st Innings Runs', pick: 'Over 178.5 Runs', odds: 1.88, prob: 0.57 },
+          { market: 'Top Team Batter', pick: 'MI Top Batter: S. Yadav', odds: 3.60, prob: 0.31 },
+          { market: 'Powerplay Wickets', pick: 'Over 1.5 Wickets (1st inns)', odds: 2.10, prob: 0.44 }
+        ]},
+        { id: 'cri-sa20-1', leagueId: 'cri-sa20', time: 'Today, 17:30', status: 'live', home: { name: 'Sunrisers Eastern Cape', short: 'SEC', color: '#f36f21', text: '#1a0f05', sub: 'Home' }, away: { name: 'Pretoria Capitals', short: 'PRC', color: '#3aaee8', text: '#061723', sub: 'Away' }, venue: "St George's Park", marketsNote: 'Match winner • Runs • Wickets', bets: [
+          { market: 'Match Winner', pick: 'Sunrisers Eastern Cape to Win', odds: 1.78, prob: 0.61 },
+          { market: 'Match Winner', pick: 'Pretoria Capitals to Win', odds: 2.10, prob: 0.43 },
+          { market: '1st Innings Runs', pick: 'Over 162.5 Runs', odds: 1.90, prob: 0.57 },
+          { market: 'Total Match Sixes', pick: 'Over 12.5 Sixes', odds: 1.85, prob: 0.58 },
+          { market: 'Powerplay Runs', pick: 'Over 45.5 Runs', odds: 1.95, prob: 0.55 },
+          { market: 'Most Match Fours', pick: 'Sunrisers Eastern Cape', odds: 1.92, prob: 0.56 }
+        ]},
+        { id: 'cri-bbl-1', leagueId: 'cri-bbl', time: 'Tomorrow, 10:15', status: 'upcoming', home: { name: 'Sydney Sixers', short: 'SIX', color: '#e91e8b', text: '#fff5fa', sub: 'Home' }, away: { name: 'Perth Scorchers', short: 'SCO', color: '#f57c1f', text: '#1f1005', sub: 'Away' }, venue: 'SCG', marketsNote: 'Match winner • Runs • Wickets', bets: [
+          { market: 'Match Winner', pick: 'Sydney Sixers to Win', odds: 2.00, prob: 0.54 },
+          { market: 'Match Winner', pick: 'Perth Scorchers to Win', odds: 1.85, prob: 0.50 },
+          { market: '1st Innings Runs', pick: 'Over 165.5 Runs', odds: 1.87, prob: 0.58 },
+          { market: 'Total Match Sixes', pick: 'Under 13.5 Sixes', odds: 1.90, prob: 0.56 },
+          { market: 'A 50+ Score in Match', pick: 'Yes', odds: 1.72, prob: 0.62 },
+          { market: 'Match Total Runs', pick: 'Over 320.5 Runs', odds: 1.95, prob: 0.54 }
+        ]},
+        { id: 'cri-t20wc-1', leagueId: 'cri-t20wc', time: 'Thu, 19:00', status: 'upcoming', home: { name: 'India', short: 'IND', color: '#2d6cdf', text: '#f2f7ff', sub: 'Home' }, away: { name: 'Pakistan', short: 'PAK', color: '#1e7a4a', text: '#f2fff8', sub: 'Away' }, venue: 'Eden Gardens', marketsNote: 'Match winner • Runs • Wickets', bets: [
+          { market: 'Match Winner', pick: 'India to Win', odds: 1.72, prob: 0.62 },
+          { market: 'Match Winner', pick: 'Pakistan to Win', odds: 2.20, prob: 0.42 },
+          { market: '1st Innings Runs', pick: 'Over 169.5 Runs', odds: 1.88, prob: 0.57 },
+          { market: 'Total Match Sixes', pick: 'Over 11.5 Sixes', odds: 1.80, prob: 0.60 },
+          { market: 'Powerplay Wickets', pick: 'Over 1.5 Wickets (1st inns)', odds: 2.05, prob: 0.46 },
+          { market: 'A 50+ Score in Match', pick: 'Yes', odds: 1.60, prob: 0.66 }
+        ]}
+      ]
+    };
+
+    function getAllMatches() { return [...MATCHES.soccer, ...MATCHES.rugby, ...MATCHES.cricket]; }
+    function getMatchById(id) { return getAllMatches().find(m => m.id === id) || null; }
+
+    // -----------------------------
+    // State
+    // -----------------------------
+    let currentSport = 'soccer';
+    let selectedLeagueId = 'all';
+    let selectedCountry = 'all';
+    let searchQuery = '';
+    let selectedMatchId = null;
+    let lastUploadedImageUrl = null;
+    let lastScanMeta = { name: 'sample-slip.jpg', time: null };
+    const FOLLOW_KEY = 'valueedge_followed_leagues_v1';
+    let followedLeagues = loadFollowedLeagues();
+    let liveData = null;
+    let autoRefreshTimer = null;
+    let countdownTimer = null;
+    let nextRefreshAt = null;
+    const logoUrlCache = new Map();
+    let lastLiveLoadError = null;
+
+    // -----------------------------
+    // Elements
+    // -----------------------------
+    const homeScreen = document.getElementById('homeScreen');
+    const resultsScreen = document.getElementById('resultsScreen');
+    const matchListEl = document.getElementById('matchList');
+    const tabs = Array.from(document.querySelectorAll('.tab[data-sport]'));
+    const uploadBtn = document.getElementById('uploadBtn');
+    const oddsInput = document.getElementById('oddsInput');
+    const selectedNote = document.getElementById('selectedNote');
+    const selectedNoteText = document.getElementById('selectedNoteText');
+    const backBtn = document.getElementById('backBtn');
+    const rescanBtn = document.getElementById('rescanBtn');
+    const analyzingOverlay = document.getElementById('analyzingOverlay');
+    const analyzingDesc = document.getElementById('analyzingDesc');
+    const progressBar = document.getElementById('progressBar');
+    const toastEl = document.getElementById('toast');
+    const matchCountEl = document.getElementById('matchCount');
+    const leagueSelect = document.getElementById('leagueSelect');
+    const countrySelect = document.getElementById('countrySelect');
+    const matchSearch = document.getElementById('matchSearch');
+    const filterMetaText = document.getElementById('filterMetaText');
+    const clearFiltersBtn = document.getElementById('clearFiltersBtn');
+
+    const resultsMatchLine = document.getElementById('resultsMatchLine');
+    const betListEl = document.getElementById('betList');
+    const statBestEdge = document.getElementById('statBestEdge');
+    const statMarkets = document.getElementById('statMarkets');
+    const statPicks = document.getElementById('statPicks');
+    const scanThumb = document.getElementById('scanThumb');
+    const scanThumbPlaceholder = document.getElementById('scanThumbPlaceholder');
+    const scanDesc = document.getElementById('scanDesc');
+    const scanMeta = document.getElementById('scanMeta');
+    const resultsTimestamp = document.getElementById('resultsTimestamp');
+
+    // Settings / live data elements
+    const settingsBtn = document.getElementById('settingsBtn');
+    const settingsScreen = document.getElementById('settingsScreen');
+    const settingsBackBtn = document.getElementById('settingsBackBtn');
+    const apiKeyInput = document.getElementById('apiKeyInput');
+    const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+    const refreshLiveBtn = document.getElementById('refreshLiveBtn');
+    const settingsLastUpdated = document.getElementById('settingsLastUpdated');
+    const autoRefreshToggle = document.getElementById('autoRefreshToggle');
+    const refreshIntervalInput = document.getElementById('refreshIntervalInput');
+    const refreshIntervalWarning = document.getElementById('refreshIntervalWarning');
+    const nextRefreshCountdown = document.getElementById('nextRefreshCountdown');
+    const presetButtons = Array.from(document.querySelectorAll('.preset-btn[data-minutes]'));
+    const homeAutoRefresh = document.getElementById('homeAutoRefresh');
+    const apiUsageText = document.getElementById('apiUsageText');
+    const manualHomeTeam = document.getElementById('manualHomeTeam');
+    const manualAwayTeam = document.getElementById('manualAwayTeam');
+    const manualFormInput = document.getElementById('manualFormInput');
+    const saveManualFormBtn = document.getElementById('saveManualFormBtn');
+    const dataStatusBadge = document.getElementById('dataStatusBadge');
+    // -----------------------------
+    // Helpers
+    // -----------------------------
+    function loadFollowedLeagues() {
+      try {
+        const raw = localStorage.getItem(FOLLOW_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+      } catch (e) {
+        return new Set();
+      }
+    }
+
+    function saveFollowedLeagues() {
+      try { localStorage.setItem(FOLLOW_KEY, JSON.stringify(Array.from(followedLeagues))); } catch (e) { /* ignore */ }
+    }
+
+    function isFollowed(leagueId) { return followedLeagues.has(leagueId); }
+
+    function toggleFollow(leagueId) {
+      if (!leagueId) return;
+      if (followedLeagues.has(leagueId)) followedLeagues.delete(leagueId);
+      else followedLeagues.add(leagueId);
+      saveFollowedLeagues();
+    }
+
+    function getSportMatches(sport) {
+      return MATCHES[sport] || [];
+    }
+
+    function getFilteredMatches() {
+      const q = searchQuery.trim().toLowerCase();
+      let list = getSportMatches(currentSport).filter(match => {
+        const league = getLeague(match.leagueId);
+        if (!league) return false;
+        if (selectedCountry !== 'all' && league.country !== selectedCountry) return false;
+        if (selectedLeagueId !== 'all' && match.leagueId !== selectedLeagueId) return false;
+        if (q) {
+          const hay = [
+            match.home.name, match.away.name, match.venue,
+            league.league_name, league.country
+          ].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        const la = getLeague(a.leagueId);
+        const lb = getLeague(b.leagueId);
+        const fa = isFollowed(a.leagueId) ? 1 : 0;
+        const fb = isFollowed(b.leagueId) ? 1 : 0;
+        if (fa !== fb) return fb - fa; // followed first
+        // live first
+        const liveA = a.status === 'live' ? 1 : 0;
+        const liveB = b.status === 'live' ? 1 : 0;
+        if (liveA !== liveB) return liveB - liveA;
+        // league name then time
+        const ln = (la?.league_name || '').localeCompare(lb?.league_name || '');
+        if (ln !== 0) return ln;
+        return (a.time || '').localeCompare(b.time || '');
+      });
+      return list;
+    }
+
+    function getSelectedMatch() {
+      const found = getMatchById(selectedMatchId);
+      if (found && foundLeagueMatchesCurrentFilters(found)) return found;
+      const list = getFilteredMatches();
+      return list[0] || getSportMatches(currentSport)[0] || null;
+    }
+
+    function foundLeagueMatchesCurrentFilters(match) {
+      // Keep selection if it's in the current sport; filters may hide it, but we prefer visible selection.
+      const l = getLeague(match.leagueId);
+      if (!l || l.sport !== currentSport) return false;
+      const visible = getFilteredMatches().some(m => m.id === match.id);
+      return visible;
+    }
+
+    function formatPct(value) {
+      const sign = value > 0 ? '+' : '';
+      return sign + (value * 100).toFixed(1) + '%';
+    }
+
+    function formatProb(prob) {
+      return Math.round(prob * 100) + '%';
+    }
+
+    function formatOdds(odds) {
+      return Number(odds).toFixed(2);
+    }
+
+    function calcValue(prob, odds) {
+      return (prob * odds) - 1;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('show');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+    }
+
+    // Resolve real logo URLs once per team. Stable URLs are cached by the browser.
+    function getTeamLogoUrl(team) {
+      if (!team) return '';
+      const direct = team.logoUrl || team.logo || team.badge || '';
+      if (direct) return direct;
+      const key = normalizeTeamName(team.name || team.short || '');
+      if (!key) return '';
+      if (logoUrlCache.has(key)) return logoUrlCache.get(key) || '';
+      const mod = window.ValueEdgeLogos;
+      const resolved = (mod && typeof mod.getLogoUrl === 'function')
+        ? (mod.getLogoUrl(team.name) || mod.getLogoUrl(team.short) || '')
+        : '';
+      logoUrlCache.set(key, resolved);
+      return resolved;
+    }
+
+    function renderTeamBadge(team) {
+      const name = team?.name || 'Team';
+      const short = team?.short || String(name).slice(0, 3).toUpperCase();
+      const bg = team?.color || '#202831';
+      const fg = team?.text || '#f2f5f7';
+      const logoUrl = getTeamLogoUrl(team);
+      const fallback = '<span class="team-initials" style="display:none;background:' + escapeHtml(bg) + ';color:' + escapeHtml(fg) + ';">' + escapeHtml(short) + '</span>';
+      if (!logoUrl) return '<span class="team-badge-placeholder" aria-hidden="true"></span>';
+      return '<div class="team-badge">'
+        + '<img class="team-logo" src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(name) + ' logo" loading="lazy" decoding="async" '
+        + 'onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\'">'
+        + fallback
+        + '</div>';
+    }
+
+    function renderResultTeamBadge(team) {
+      const name = team?.name || 'Team';
+      const short = team?.short || String(name).slice(0, 3).toUpperCase();
+      const bg = team?.color || '#202831';
+      const fg = team?.text || '#f2f5f7';
+      const logoUrl = getTeamLogoUrl(team);
+      const fallback = '<span class="team-initials" style="display:none;width:36px;height:36px;font-size:11px;background:' + escapeHtml(bg) + ';color:' + escapeHtml(fg) + ';">' + escapeHtml(short) + '</span>';
+      if (!logoUrl) return '<span class="result-team-wrap"><span class="team-badge-placeholder" aria-hidden="true"></span></span>';
+      return '<span class="result-team-wrap">'
+        + '<img class="result-team-logo" src="' + escapeHtml(logoUrl) + '" alt="' + escapeHtml(name) + ' logo" loading="lazy" decoding="async" '
+        + 'onerror="this.style.display=\'none\'; this.nextElementSibling.style.display=\'flex\'">'
+        + fallback
+        + '</span>';
+    }
+
+    function attachLogoUrls() {
+      getAllMatches().forEach(match => {
+        [match.home, match.away].forEach(team => {
+          if (team && !team.logoUrl) team.logoUrl = getTeamLogoUrl(team);
+        });
+      });
+    }
+
+    function nowLabel() {
+      const d = new Date();
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function setAnalyzingStep(activeIndex) {
+      const steps = [
+        document.getElementById('step1'),
+        document.getElementById('step2'),
+        document.getElementById('step3')
+      ];
+      steps.forEach((el, i) => {
+        el.classList.toggle('active', i === activeIndex);
+        el.classList.toggle('done', i < activeIndex);
+      });
+    }
+
+    function resetAnalyzingUI() {
+      progressBar.style.width = '0%';
+      analyzingDesc.textContent = 'Scanning the screenshot for markets and prices...';
+      setAnalyzingStep(-1);
+    }
+
+    // -----------------------------
+    // Live data integration
+    // -----------------------------
+    function getLiveModule() {
+      return window.ValueEdgeLiveData || null;
+    }
+
+    function normalizeTeamName(name) {
+      return String(name || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/&/g, ' and ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .replace(/\b(fc|afc|cf|sc|ac|club|the)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function teamNamesMatch(a, b) {
+      const na = normalizeTeamName(a);
+      const nb = normalizeTeamName(b);
+      if (!na || !nb) return false;
+      if (na === nb) return true;
+      // loose contains for common short/long variants
+      if (na.length >= 5 && nb.length >= 5 && (na.includes(nb) || nb.includes(na))) return true;
+      const at = new Set(na.split(' ').filter(Boolean));
+      const bt = new Set(nb.split(' ').filter(Boolean));
+      let inter = 0;
+      at.forEach(t => { if (bt.has(t)) inter++; });
+      const minSize = Math.min(at.size, bt.size);
+      return minSize > 0 && (inter / minSize) >= 0.8;
+    }
+
+    function relativeTimeLabel(iso) {
+      if (!iso) return 'never';
+      const t = new Date(iso).getTime();
+      if (!Number.isFinite(t)) return 'unknown';
+      const diff = Math.max(0, Date.now() - t);
+      const sec = Math.floor(diff / 1000);
+      if (sec < 45) return 'just now';
+      const min = Math.floor(sec / 60);
+      if (min < 60) return min + 'm ago';
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return hr + 'h ago';
+      const d = Math.floor(hr / 24);
+      return d + 'd ago';
+    }
+
+    function formatUpdatedTime(iso) {
+      if (!iso) return 'Never';
+      const d = new Date(iso);
+      if (!Number.isFinite(d.getTime())) return 'Never';
+      return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' (' + relativeTimeLabel(iso) + ')';
+    }
+
+    function getDataSourceBadge(match) {
+      const src = (match?.liveData?.source || match?.dataSource || 'CACHED').toUpperCase();
+      if (src === 'LIVE') return { label: 'LIVE', cls: 'live' };
+      if (src === 'MANUAL') return { label: 'MANUAL', cls: 'manual' };
+      return { label: 'CACHED', cls: 'cached' };
+    }
+
+    function updateDataStatusBadge(source, lastUpdated) {
+      if (!dataStatusBadge) return;
+      const s = String(source || (liveData?.source) || 'CACHED').toUpperCase();
+      const offline = !!liveData?.offline || s === 'CACHE' || s === 'OFFLINE';
+      const label = offline ? 'OFFLINE DATA' : (s === 'THESPORTSDB' ? 'LIVE' : s);
+      const cls = s === 'LIVE' ? 'live' : (s === 'MANUAL' ? 'manual' : 'cached');
+      const when = lastUpdated || liveData?.lastUpdated || getLiveModule()?.getLastUpdated?.() || null;
+      dataStatusBadge.className = 'data-status-badge ' + cls;
+      dataStatusBadge.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="text">' + escapeHtml(label) + ' · Updated ' + escapeHtml(relativeTimeLabel(when)) + '</span>';
+    }
+
+    function parseManualFormText(text) {
+      // Accept "2-1, 0-0, 3-2" or "2:1 0:0 ..."
+      const parts = String(text || '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+      const out = [];
+      for (const p of parts) {
+        const m = p.match(/(\d+)\s*[-:]\s*(\d+)/);
+        if (!m) continue;
+        const gf = Number(m[1]);
+        const ga = Number(m[2]);
+        const result = gf > ga ? 'W' : (gf < ga ? 'L' : 'D');
+        out.push({ gf, ga, result });
+      }
+      return out.slice(0, 5);
+    }
+
+    function formatFormDots(formArr) {
+      const arr = Array.isArray(formArr) ? formArr.slice(0, 5) : [];
+      const dots = [];
+      for (let i = 0; i < 5; i++) {
+        const f = arr[i];
+        if (!f) { dots.push('<span class="form-dot n">-</span>'); continue; }
+        const r = String(f.result || (f.gf > f.ga ? 'W' : f.gf < f.ga ? 'L' : 'D')).toUpperCase();
+        const cls = r === 'W' ? 'w' : (r === 'L' ? 'l' : 'd');
+        dots.push('<span class="form-dot ' + cls + '" title="' + escapeHtml(String(f.gf ?? 0) + '-' + String(f.ga ?? 0)) + '">' + escapeHtml(r) + '</span>');
+      }
+      return dots.join('');
+    }
+
+    function formGoalSummary(formArr) {
+      const arr = Array.isArray(formArr) ? formArr.slice(0, 5) : [];
+      if (!arr.length) return 'No form';
+      let gf = 0, ga = 0;
+      arr.forEach(m => { gf += Number(m.gf || 0); ga += Number(m.ga || 0); });
+      return 'GF ' + gf + ' · GA ' + ga;
+    }
+
+    function avgGoals(formArr, key) {
+      const arr = Array.isArray(formArr) ? formArr.filter(x => x && Number.isFinite(Number(x[key]))) : [];
+      if (!arr.length) return null;
+      return arr.reduce((s, x) => s + Number(x[key] || 0), 0) / arr.length;
+    }
+
+    function hasTopStrikerOut(match, side /* 'home'|'away' */) {
+      const injuries = Array.isArray(match?.liveData?.injuries) ? match.liveData.injuries : [];
+      const teamName = side === 'home' ? match?.home?.name : match?.away?.name;
+      return injuries.some(inj => {
+        const pos = String(inj?.position || '').toLowerCase();
+        const isForward = /(striker|forward|cf|st|attacker|centre-forward|center forward)/.test(pos);
+        if (!isForward) return false;
+        if (!inj?.team) return true; // if team unknown but clearly a striker, be conservative
+        return teamNamesMatch(inj.team, teamName);
+      });
+    }
+
+    function poissonProb(lambda, k) {
+      // naive Poisson pmf
+      let p = Math.exp(-lambda);
+      for (let i = 1; i <= k; i++) p *= lambda / i;
+      return p;
+    }
+
+    function poissonOverUnder25(expHome, expAway) {
+      let over = 0;
+      const maxGoals = 8;
+      for (let h = 0; h <= maxGoals; h++) {
+        const ph = poissonProb(expHome, h);
+        for (let a = 0; a <= maxGoals; a++) {
+          const pa = poissonProb(expAway, a);
+          const p = ph * pa;
+          if (h + a >= 3) over += p;
+        }
+      }
+      return clamp(over, 0.02, 0.98);
+    }
+
+    function poissonBTTS(expHome, expAway) {
+      const pHome0 = Math.exp(-expHome);
+      const pAway0 = Math.exp(-expAway);
+      const bttsYes = (1 - pHome0) * (1 - pAway0);
+      return clamp(bttsYes, 0.02, 0.98);
+    }
+
+    function poisson1x2(expHome, expAway) {
+      let home = 0, draw = 0, away = 0;
+      const maxGoals = 8;
+      for (let h = 0; h <= maxGoals; h++) {
+        const ph = poissonProb(expHome, h);
+        for (let a = 0; a <= maxGoals; a++) {
+          const pa = poissonProb(expAway, a);
+          const p = ph * pa;
+          if (h > a) home += p;
+          else if (h === a) draw += p;
+          else away += p;
+        }
+      }
+      const sum = home + draw + away || 1;
+      return { home: home / sum, draw: draw / sum, away: away / sum };
+    }
+
+    function computeLiveModelForMatch(match) {
+      const ld = match?.liveData;
+      const homeForm = Array.isArray(ld?.homeForm) ? ld.homeForm : null;
+      const awayForm = Array.isArray(ld?.awayForm) ? ld.awayForm : null;
+      if (!homeForm?.length || !awayForm?.length) {
+        return { available: false, reason: 'baseline', source: getDataSourceBadge(match).label };
+      }
+      const league = getLeague(match.leagueId);
+      // Goals model only when we have goal-like form; for rugby/cricket fall back to baseline.
+      const matchSport = match?.sport || league?.sport || '';
+      const isGoalSport = String(matchSport).toLowerCase() === 'soccer';
+      if (!isGoalSport) {
+        return { available: false, reason: 'baseline-non-goal-sport', source: getDataSourceBadge(match).label };
+      }
+
+      const halfLeagueAvg = Math.max(0.4, Number(league?.avg ?? 2.6) / 2);
+      const homeGF = avgGoals(homeForm, 'gf') ?? halfLeagueAvg;
+      const homeGA = avgGoals(homeForm, 'ga') ?? halfLeagueAvg;
+      const awayGF = avgGoals(awayForm, 'gf') ?? halfLeagueAvg;
+      const awayGA = avgGoals(awayForm, 'ga') ?? halfLeagueAvg;
+      const leagueAvg = halfLeagueAvg;
+      const attackHome = Math.max(0.2, homeGF / leagueAvg);
+      const defenceHome = Math.max(0.2, homeGA / leagueAvg);
+      const attackAway = Math.max(0.2, awayGF / leagueAvg);
+      const defenceAway = Math.max(0.2, awayGA / leagueAvg);
+      const homeAdv = Number(league?.home_advantage ?? 0.2);
+
+      let expHome = Math.max(0.15, attackHome * defenceAway * leagueAvg + (homeAdv * 0.55));
+      let expAway = Math.max(0.15, attackAway * defenceHome * leagueAvg);
+
+      const homeStrikerOut = hasTopStrikerOut(match, 'home');
+      const awayStrikerOut = hasTopStrikerOut(match, 'away');
+      if (homeStrikerOut) expHome = Math.max(0.1, expHome - 0.25);
+      if (awayStrikerOut) expAway = Math.max(0.1, expAway - 0.25);
+
+      const p1x2 = poisson1x2(expHome, expAway);
+      const bttsYes = poissonBTTS(expHome, expAway);
+      const over25 = poissonOverUnder25(expHome, expAway);
+
+      // Simple derived lines for display
+      const over15 = clamp(1 - (poissonProb(expHome,0)*poissonProb(expAway,0) + poissonProb(expHome,1)*poissonProb(expAway,0) + poissonProb(expHome,0)*poissonProb(expAway,1)), 0.05, 0.98);
+      const over35 = clamp(over25 * 0.68, 0.03, 0.95);
+      const under25 = 1 - over25;
+
+      return {
+        available: true,
+        source: (ld?.source || 'CACHED').toUpperCase(),
+        expHome, expAway,
+        homeStrikerOut, awayStrikerOut,
+        probs: {
+          home: p1x2.home,
+          draw: p1x2.draw,
+          away: p1x2.away,
+          bttsYes,
+          bttsNo: 1 - bttsYes,
+          over15,
+          over25,
+          under25,
+          over35
+        }
+      };
+    }
+
+    function deriveLiveProbForBet(bet, model, match) {
+      if (!model?.available) return null;
+      const p = model.probs;
+      const market = String(bet.market || '').toLowerCase();
+      const pick = String(bet.pick || '').toLowerCase();
+      const home = String(match?.home?.name || '').toLowerCase();
+      const away = String(match?.away?.name || '').toLowerCase();
+
+      if (market.includes('1x2') || market.includes('match result')) {
+        if (pick.includes('draw')) return p.draw;
+        if (pick.includes(home) || pick.includes('home')) return p.home;
+        if (pick.includes(away) || pick.includes('away')) return p.away;
+      }
+      if (market.includes('double chance')) {
+        if (pick.includes('1x') || (pick.includes('home') && pick.includes('draw')) || (home && pick.includes(home) && pick.includes('draw'))) return clamp(p.home + p.draw, 0.01, 0.99);
+        if (pick.includes('x2') || (pick.includes('away') && pick.includes('draw')) || (away && pick.includes(away) && pick.includes('draw'))) return clamp(p.away + p.draw, 0.01, 0.99);
+        if (pick.includes('12') || (home && away && pick.includes(home) && pick.includes(away))) return clamp(p.home + p.away, 0.01, 0.99);
+      }
+      if (market.includes('both teams to score') || market.includes('btts')) {
+        if (pick.includes('yes')) return p.bttsYes;
+        if (pick.includes('no')) return p.bttsNo;
+      }
+      if (market.includes('over/under')) {
+        if (pick.includes('over 1.5')) return p.over15;
+        if (pick.includes('over 2.5')) return p.over25;
+        if (pick.includes('under 2.5')) return p.under25;
+        if (pick.includes('over 3.5')) return p.over35;
+        if (pick.includes('under 3.5')) return 1 - p.over35;
+      }
+      return null;
+    }
+
+    function mergeLiveMatch(liveMatch) {
+      if (!liveMatch) return 0;
+      const liveLeagueName = String(liveMatch.leagueName || '').toLowerCase();
+      const sport = String(liveMatch.sport || '').toLowerCase();
+      let merged = 0;
+      const all = getAllMatches();
+      for (const m of all) {
+        if (sport && m.sport && sport !== m.sport) continue;
+        const homeMatch = teamNamesMatch(m.home?.name, liveMatch.homeName) || teamNamesMatch(m.home?.short, liveMatch.homeName);
+        const awayMatch = teamNamesMatch(m.away?.name, liveMatch.awayName) || teamNamesMatch(m.away?.short, liveMatch.awayName);
+        if (!homeMatch || !awayMatch) continue;
+        // optional league hint check
+        if (liveLeagueName) {
+          const league = getLeague(m.leagueId);
+          const ln = String(league?.league_name || '').toLowerCase();
+          if (ln && !ln.includes(liveLeagueName) && !liveLeagueName.includes(ln)) {
+            // names may differ, but teams already matched strongly; allow
+          }
+        }
+        m.liveData = {
+          ...(m.liveData || {}),
+          ...liveMatch,
+          source: String(liveMatch.source || 'LIVE').toUpperCase()
+        };
+        m.dataSource = String(liveMatch.source || 'LIVE').toUpperCase();
+        if (liveMatch.homeLogoUrl) {
+          m.home.logoUrl = liveMatch.homeLogoUrl;
+          logoUrlCache.set(normalizeTeamName(m.home.name || ''), liveMatch.homeLogoUrl);
+        }
+        if (liveMatch.awayLogoUrl) {
+          m.away.logoUrl = liveMatch.awayLogoUrl;
+          logoUrlCache.set(normalizeTeamName(m.away.name || ''), liveMatch.awayLogoUrl);
+        }
+        if (liveMatch.status) m.status = String(liveMatch.status).toLowerCase() === 'live' ? 'live' : (String(liveMatch.status).toLowerCase() === 'finished' ? 'finished' : 'upcoming');
+        if (liveMatch.minute != null && liveMatch.minute !== '') m.liveMinute = liveMatch.minute;
+        if (liveMatch.homeScore != null && liveMatch.awayScore != null) m.liveScore = { home: liveMatch.homeScore, away: liveMatch.awayScore };
+        merged++;
+      }
+      return merged;
+    }
+
+    function applyLiveDataToMatches(payload) {
+      if (!payload || !Array.isArray(payload.matches)) return 0;
+      let merged = 0;
+      payload.matches.forEach(lm => { merged += mergeLiveMatch(lm); });
+      // Ensure every match has a default cached badge state
+      getAllMatches().forEach(m => { if (!m.dataSource) m.dataSource = 'CACHED'; });
+      return merged;
+    }
+
+    async function loadLiveData(options = {}) {
+      const mod = getLiveModule();
+      const showFeedback = !!options.showFeedback;
+      if (!mod) {
+        lastLiveLoadError = 'Live-data module not loaded';
+        updateDataStatusBadge('CACHED', getLiveModule()?.getLastUpdated?.() || null);
+        if (showFeedback) showToast('Live-data module not loaded');
+        return { ok: false, error: lastLiveLoadError };
+      }
+      try {
+        if (refreshLiveBtn) { refreshLiveBtn.disabled = true; refreshLiveBtn.textContent = 'Refreshing...'; }
+        const payload = await mod.fetchLiveData(options);
+        liveData = payload || null;
+        const merged = applyLiveDataToMatches(liveData);
+        const source = (liveData?.source || 'CACHED').toUpperCase();
+        updateDataStatusBadge(source, liveData?.lastUpdated || mod.getLastUpdated?.());
+        syncSettingsUI();
+        renderMatches();
+        // if results screen is showing, re-render for selected match to update probabilities
+        const sel = getSelectedMatch();
+        if (sel && resultsScreen.classList.contains('active') && lastUploadedImageUrl) {
+          renderResults(sel, lastUploadedImageUrl, lastScanMeta?.name || 'odds-screenshot.jpg');
+        }
+        if (showFeedback) {
+          showToast((source === 'LIVE' ? 'Live data updated' : 'Data loaded (' + source.toLowerCase() + ')') + (merged ? ' · ' + merged + ' match(es) synced' : ''));
+        }
+        return { ok: true, source, merged, payload: liveData };
+      } catch (err) {
+        console.error('loadLiveData failed', err);
+        lastLiveLoadError = err?.message || 'Failed to load live data';
+        // Fall back to cache if available
+        try {
+          const cached = mod.getCachedData?.();
+          if (cached) {
+            liveData = cached;
+            applyLiveDataToMatches(cached);
+            updateDataStatusBadge(cached.source || 'CACHED', cached.lastUpdated || mod.getLastUpdated?.());
+            renderMatches();
+          } else {
+            updateDataStatusBadge('CACHED', mod.getLastUpdated?.() || null);
+          }
+        } catch (_) { /* ignore */ }
+        syncSettingsUI();
+        if (showFeedback) showToast('Live data unavailable. Using cached/manual fallback.');
+        return { ok: false, error: lastLiveLoadError };
+      } finally {
+        if (refreshLiveBtn) { refreshLiveBtn.disabled = false; refreshLiveBtn.textContent = 'Refresh Live Data Now'; }
+        if (getLiveModule()?.getAutoRefresh?.()) scheduleRefreshTimers();
+      }
+    }
+
+    function getRefreshMinutes() {
+      const mod = getLiveModule();
+      const raw = mod?.getRefreshInterval ? mod.getRefreshInterval() : parseInt(refreshIntervalInput?.value, 10);
+      const mins = parseInt(raw, 10);
+      return Number.isFinite(mins) && mins >= 1 && mins <= 120 ? mins : 5;
+    }
+
+    function formatCountdown(ms) {
+      const total = Math.max(0, Math.ceil(ms / 1000));
+      const mins = Math.floor(total / 60);
+      const secs = total % 60;
+      return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+
+    function updateCountdownUI() {
+      const enabled = !!(getLiveModule()?.getAutoRefresh?.());
+      if (nextRefreshCountdown) {
+        if (!enabled) {
+          nextRefreshCountdown.textContent = 'OFF';
+        } else if (!nextRefreshAt) {
+          nextRefreshCountdown.textContent = '--:--';
+        } else {
+          nextRefreshCountdown.textContent = formatCountdown(nextRefreshAt - Date.now());
+        }
+      }
+      if (homeAutoRefresh) {
+        const mins = getRefreshMinutes();
+        homeAutoRefresh.innerHTML = enabled
+          ? 'Auto-refresh: <strong>every ' + mins + ' min' + (mins === 1 ? '' : 's') + '</strong>'
+          : 'Auto-refresh: <strong>OFF</strong>';
+      }
+      if (refreshIntervalWarning) {
+        refreshIntervalWarning.classList.toggle('visible', getRefreshMinutes() === 1);
+      }
+    }
+
+    function scheduleRefreshTimers() {
+      if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+      if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+      const mod = getLiveModule();
+      const enabled = !!(mod?.getAutoRefresh?.());
+      const mins = getRefreshMinutes();
+      if (!enabled) {
+        nextRefreshAt = null;
+        updateCountdownUI();
+        return;
+      }
+      nextRefreshAt = Date.now() + mins * 60 * 1000;
+      autoRefreshTimer = setInterval(() => {
+        loadLiveData({ silent: true });
+        nextRefreshAt = Date.now() + mins * 60 * 1000;
+      }, mins * 60 * 1000);
+      countdownTimer = setInterval(updateCountdownUI, 1000);
+      updateCountdownUI();
+    }
+
+    function commitRefreshInterval(value, showFeedback) {
+      const mod = getLiveModule();
+      if (!mod?.setRefreshInterval) {
+        showToast('Live-data module not loaded');
+        return;
+      }
+      let mins = parseInt(value, 10);
+      if (!Number.isFinite(mins) || mins < 1 || mins > 120) mins = 5;
+      mod.setRefreshInterval(mins);
+      if (refreshIntervalInput) refreshIntervalInput.value = String(mins);
+      syncSettingsUI();
+      // Clear old timer and start a new one immediately with the new interval.
+      scheduleRefreshTimers();
+      if (showFeedback) {
+        showToast(mins === 1
+          ? '1 min set — API fast. 100 requests/day limit. Use 5-15 min for matches.'
+          : 'Auto-refresh set to every ' + mins + ' min' + (mins === 1 ? '' : 's'));
+      }
+    }
+
+    function syncSettingsUI() {
+      const mod = getLiveModule();
+      if (apiKeyInput && mod?.getApiKey) {
+        const k = mod.getApiKey() || '';
+        if (apiKeyInput.value !== k) apiKeyInput.value = k;
+      }
+      if (autoRefreshToggle && mod?.getAutoRefresh) {
+        autoRefreshToggle.checked = !!mod.getAutoRefresh();
+      }
+      const mins = getRefreshMinutes();
+      if (refreshIntervalInput && String(mins) !== refreshIntervalInput.value) {
+        refreshIntervalInput.value = String(mins);
+      }
+      presetButtons.forEach(btn => {
+        btn.classList.toggle('active', parseInt(btn.getAttribute('data-minutes'), 10) === mins);
+      });
+      updateCountdownUI();
+      if (settingsLastUpdated) {
+        const when = liveData?.lastUpdated || mod?.getLastUpdated?.() || null;
+        settingsLastUpdated.textContent = formatUpdatedTime(when);
+      }
+      if (apiUsageText) {
+        const usage = liveData?.usage || mod?.getApiUsage?.() || null;
+        if (usage && (usage.used != null || usage.limit != null)) {
+          const used = usage.used ?? '?';
+          const limit = usage.limit ?? '?';
+          const date = usage.date ? ' · ' + usage.date : '';
+          apiUsageText.textContent = used + ' / ' + limit + ' requests' + date;
+        } else {
+          apiUsageText.textContent = 'Unknown (no usage reported)';
+        }
+      }
+    }
+
+    function setupAutoRefresh() {
+      const mod = getLiveModule();
+      const enabled = !!(mod?.getAutoRefresh ? mod.getAutoRefresh() : false);
+      if (autoRefreshToggle) autoRefreshToggle.checked = enabled;
+      scheduleRefreshTimers();
+    }
+
+    // -----------------------------
+    // Rendering
+    // -----------------------------
+    function renderMatches() {
+      const list = getFilteredMatches();
+      matchCountEl.textContent = list.length + (list.length === 1 ? ' match' : ' matches');
+
+      // Ensure selection is visible; if not, pick first visible
+      if (!list.some(m => m.id === selectedMatchId)) {
+        selectedMatchId = list[0] ? list[0].id : null;
+      }
+
+      if (list.length === 0) {
+        matchListEl.innerHTML = `
+          <div style="padding:28px 18px; text-align:center; background:var(--surface); border:1px dashed var(--border-light); border-radius:16px; color:var(--text-muted);">
+            <div style="font-size:15px; font-weight:600; color:var(--text); margin-bottom:6px;">No matches found</div>
+            <div style="font-size:13px; line-height:1.6;">Try another league, country, or search term. You can also clear filters to see all ${escapeHtml(currentSport)} matches.</div>
+          </div>`;
+        updateSelectedNote();
+        updateFilterMeta();
+        return;
+      }
+
+      matchListEl.innerHTML = list.map(match => {
+        const league = getLeague(match.leagueId);
+        const selected = match.id === selectedMatchId;
+        const sourceBadge = getDataSourceBadge(match);
+        const isLive = String(match.status).toLowerCase() === 'live';
+        const isFinished = String(match.status).toLowerCase() === 'finished';
+        const statusClass = isLive ? 'live' : 'upcoming';
+        const statusLabel = isLive ? 'Live' : (isFinished ? 'Finished' : 'Upcoming');
+        const followed = isFollowed(match.leagueId);
+        const avgText = leagueAvgLabel(match.leagueId);
+        const leagueName = league ? league.league_name : 'League';
+        const flag = league ? league.flag : '🏳️';
+        const country = league ? league.country : '';
+        const ld = match.liveData || {};
+        const homeForm = Array.isArray(ld.homeForm) ? ld.homeForm : null;
+        const awayForm = Array.isArray(ld.awayForm) ? ld.awayForm : null;
+        const hasForm = !!(homeForm?.length || awayForm?.length);
+        const injuries = Array.isArray(ld.injuries) ? ld.injuries : [];
+        const homeStrikerOut = hasTopStrikerOut(match, 'home');
+        const awayStrikerOut = hasTopStrikerOut(match, 'away');
+        const lineupHome = ld.lineups?.home;
+        const lineupAway = ld.lineups?.away;
+        const hasLineup = !!(lineupHome || lineupAway);
+        const lineupConfirmed = !!(lineupHome?.confirmed && lineupAway?.confirmed);
+        const lineupLabel = hasLineup ? (lineupConfirmed ? 'Confirmed Lineup' : 'Predicted Lineup') : '';
+        const score = match.liveScore || (ld.homeScore != null && ld.awayScore != null ? {home: ld.homeScore, away: ld.awayScore} : null);
+        const minute = match.liveMinute ?? ld.minute;
+        const liveScoreHtml = (score && (isLive || isFinished || score.home != null)) ? `
+          <span class="live-score" title="Live score">
+            ${isLive ? '<span class="live-dot" aria-hidden="true"></span>' : ''}
+            <span>${escapeHtml(String(score.home ?? '-'))} - ${escapeHtml(String(score.away ?? '-'))}</span>
+            ${isLive && minute != null && minute !== '' ? '<span class="minute">' + escapeHtml(String(minute)) + "'</span>" : ''}
+            ${isFinished ? '<span class="minute" style="color:#9aa6b1;">FT</span>' : ''}
+          </span>` : '';
+
+        const formSourceNote = hasForm ? `<span class="insight-chip ${sourceBadge.cls === 'manual' ? 'manual' : (sourceBadge.cls === 'live' ? 'ok' : 'info')}">${sourceBadge.cls === 'manual' ? 'Using manual form' : (sourceBadge.cls === 'live' ? 'Using live form' : 'Using cached form')}</span>` : '';
+        const injuryChips = [
+          homeStrikerOut ? '<span class="insight-chip warn">⚠ ' + escapeHtml(match.home.short || 'Home') + ' striker out · -0.25 xG</span>' : '',
+          awayStrikerOut ? '<span class="insight-chip warn">⚠ ' + escapeHtml(match.away.short || 'Away') + ' striker out · -0.25 xG</span>' : ''
+        ].filter(Boolean).join('');
+        const lineupChip = lineupLabel ? `<span class="insight-chip ${lineupConfirmed ? 'ok' : 'info'}">${lineupConfirmed ? '✅' : '📋'} ${escapeHtml(lineupLabel)}</span>` : '';
+        const injuriesCountChip = (injuries.length > 0 && !homeStrikerOut && !awayStrikerOut) ? `<span class="insight-chip warn">⚠ ${injuries.length} injury update${injuries.length === 1 ? '' : 's'}</span>` : '';
+
+        const formBlock = hasForm ? `
+            <div class="form-row" aria-label="Team form last 5">
+              <div class="team-form-line">
+                <span class="team-form-name" title="${escapeHtml(match.home.name)}">${escapeHtml(match.home.short || match.home.name)}</span>
+                <div class="form-dots">${formatFormDots(homeForm)}</div>
+                <span class="form-gfga">${escapeHtml(formGoalSummary(homeForm))}</span>
+              </div>
+              <div class="team-form-line">
+                <span class="team-form-name" title="${escapeHtml(match.away.name)}">${escapeHtml(match.away.short || match.away.name)}</span>
+                <div class="form-dots">${formatFormDots(awayForm)}</div>
+                <span class="form-gfga">${escapeHtml(formGoalSummary(awayForm))}</span>
+              </div>
+            </div>` : '';
+
+        const insightsHtml = (formSourceNote || injuryChips || lineupChip || injuriesCountChip) ? `
+            <div class="card-insights">
+              ${formSourceNote}
+              ${lineupChip}
+              ${injuryChips}
+              ${injuriesCountChip}
+            </div>` : '';
+
+        return `
+          <article class="match-card ${selected ? 'selected' : ''}" data-match-id="${escapeHtml(match.id)}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
+            <div class="match-top">
+              <div class="match-meta" style="min-width:0; flex:1;">
+                <span class="league-badge" title="${escapeHtml(leagueName + (country ? ' · ' + country : ''))}">
+                  <span class="flag" aria-hidden="true">${escapeHtml(flag)}</span>
+                  <span class="league-name-text">${escapeHtml(leagueName)}</span>
+                </span>
+                <span class="source-badge ${sourceBadge.cls}" title="Data source">${escapeHtml(sourceBadge.label)}</span>
+                ${liveScoreHtml || `<span class="match-time">
+                  <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M12 8V12L15 15M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <span>${escapeHtml(match.time)}</span>
+                </span>`}
+              </div>
+              <button class="follow-star ${followed ? 'followed' : ''}" data-follow-league="${escapeHtml(match.leagueId)}" aria-label="${followed ? 'Unfollow league' : 'Follow league'}" aria-pressed="${followed ? 'true' : 'false'}" title="${followed ? 'Unfollow league' : 'Follow league'}">
+                <svg viewBox="0 0 24 24" fill="${followed ? 'currentColor' : 'none'}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M12 3.8L14.85 9.58L21.2 10.5L16.6 14.98L17.69 21.3L12 18.31L6.31 21.3L7.4 14.98L2.8 10.5L9.15 9.58L12 3.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <span class="status-pill ${statusClass}">${statusLabel}</span>
+            </div>
+
+            <div class="teams-row">
+              <div class="team home">
+                ${renderTeamBadge(match.home)}
+                <div class="team-text">
+                  <div class="team-name">${escapeHtml(match.home.name)}</div>
+                  <div class="team-sub">${escapeHtml(match.home.sub)}</div>
+                </div>
+              </div>
+
+              <div class="vs">VS</div>
+
+              <div class="team away">
+                ${renderTeamBadge(match.away)}
+                <div class="team-text">
+                  <div class="team-name">${escapeHtml(match.away.name)}</div>
+                  <div class="team-sub">${escapeHtml(match.away.sub)}</div>
+                </div>
+              </div>
+            </div>
+            ${formBlock}
+            ${insightsHtml}
+
+            <div class="match-bottom">
+              <div class="market-hint">
+                <span>${escapeHtml(match.venue)}</span>
+                <span class="dot-sep"></span>
+                <span>${escapeHtml(match.marketsNote)}</span>
+                <span class="league-avg-pill" title="League model baseline">${escapeHtml(avgText)}</span>
+              </div>
+              <div class="pick-indicator">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M20 6L9 17L4 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Selected</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      // Wire up follow buttons
+      matchListEl.querySelectorAll('[data-follow-league]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const leagueId = btn.getAttribute('data-follow-league');
+          const before = isFollowed(leagueId);
+          toggleFollow(leagueId);
+          const league = getLeague(leagueId);
+          showToast((before ? 'Unfollowed ' : 'Following ') + (league ? league.league_name : 'league') + '. Followed leagues show first.');
+          renderMatches();
+        });
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+        });
+      });
+
+      // Wire up card events
+      matchListEl.querySelectorAll('.match-card').forEach(card => {
+        const select = () => {
+          selectedMatchId = card.getAttribute('data-match-id');
+          renderMatches();
+          updateSelectedNote();
+        };
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('[data-follow-league]')) return;
+          select();
+        });
+        card.addEventListener('keydown', (e) => {
+          if (e.target.closest('[data-follow-league]')) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            select();
+          }
+        });
+      });
+
+      updateSelectedNote();
+      updateFilterMeta();
+    }
+
+    function updateSelectedNote() {
+      const match = getSelectedMatch();
+      if (!match) {
+        selectedNote.classList.add('empty');
+        selectedNoteText.innerHTML = 'Select a match above to get started.';
+        return;
+      }
+      const league = getLeague(match.leagueId);
+      selectedNote.classList.remove('empty');
+      const leaguePart = league ? (' <span style="color:#9dcfb4;">(' + escapeHtml(league.league_name) + ')</span>') : '';
+      selectedNoteText.innerHTML = renderResultTeamBadge(match.home) + '<strong>' + escapeHtml(match.home.name) + '</strong> vs '
+        + renderResultTeamBadge(match.away) + '<strong>' + escapeHtml(match.away.name) + '</strong>' + leaguePart
+        + ' selected. Upload your odds screenshot to find value.';
+    }
+
+    function updateFilterMeta() {
+      const totalForSport = getSportMatches(currentSport).length;
+      const visible = getFilteredMatches().length;
+      const parts = [];
+      if (selectedLeagueId !== 'all') {
+        const l = getLeague(selectedLeagueId);
+        if (l) parts.push(l.league_name);
+      }
+      if (selectedCountry !== 'all') parts.push(selectedCountry);
+      if (searchQuery.trim()) parts.push('"' + searchQuery.trim() + '"');
+
+      const hasFilters = parts.length > 0;
+      if (!hasFilters) {
+        filterMetaText.textContent = 'Showing all ' + currentSport + ' leagues' + (totalForSport ? ' · ' + visible + ' match' + (visible === 1 ? '' : 'es') : '');
+      } else {
+        filterMetaText.textContent = 'Showing ' + visible + ' of ' + totalForSport + ' · ' + parts.join(' / ');
+      }
+      clearFiltersBtn.classList.toggle('visible', hasFilters);
+    }
+    function renderResults(match, imageDataUrl, fileName) {
+      const league = getLeague(match.leagueId);
+      const liveModel = computeLiveModelForMatch(match);
+      const sourceBadge = getDataSourceBadge(match);
+      const formSourceLabel = liveModel.available
+        ? (liveModel.source === 'LIVE' ? 'Using live form' : (liveModel.source === 'MANUAL' ? 'Using manual form' : 'Using cached form'))
+        : 'Using baseline probs';
+      const formSourceClass = liveModel.available
+        ? (liveModel.source === 'LIVE' ? 'live' : (liveModel.source === 'MANUAL' ? 'manual' : 'cached'))
+        : 'baseline';
+
+      // Compute values (use live form when available, otherwise baseline bet prob)
+      const betsWithValue = match.bets.map(b => {
+        const liveProb = deriveLiveProbForBet(b, liveModel, match);
+        const usedProb = (liveProb != null ? clamp(liveProb, 0.01, 0.99) : b.prob);
+        const value = calcValue(usedProb, b.odds);
+        const fairOdds = 1 / usedProb;
+        return { ...b, usedProb, baselineProb: b.prob, value, fairOdds, usedLiveProb: liveProb != null };
+      });
+
+      // Sort by value desc and take top 5
+      betsWithValue.sort((a, b) => b.value - a.value);
+      const top5 = betsWithValue.slice(0, 5);
+      const positiveCount = betsWithValue.filter(b => b.value > 0).length;
+      const best = top5[0];
+
+      // Hero / summary
+      const leagueName = league ? league.league_name : 'League';
+      const flag = league ? league.flag : '🏳️';
+      const country = league ? league.country : '';
+      const avg = league ? leagueAvgLabel(match.leagueId) : '';
+      const ha = league ? (league.sport === 'soccer' ? ('Home adv +' + league.home_advantage.toFixed(2) + ' goals') : ('Home adv +' + (Number.isInteger(league.home_advantage) ? league.home_advantage : league.home_advantage.toFixed(1)) + (league.sport === 'rugby' ? ' pts' : ' runs'))) : '';
+      const sourceTag = '<span class="value-source-badge ' + formSourceClass + '">' + escapeHtml(formSourceLabel) + '</span>';
+      const liveMeta = liveModel.available
+        ? ('<span class="league-avg-pill" style="background:rgba(45,214,122,0.08); border-color:rgba(45,214,122,0.16); color:#bcefd5;">xG ' + liveModel.expHome.toFixed(2) + ' - ' + liveModel.expAway.toFixed(2) + '</span>')
+        : '<span class="league-avg-pill" style="background:rgba(255,255,255,0.05); border-color:rgba(255,255,255,0.1); color:#c7d3df;">Baseline model probs</span>';
+      const injuryMeta = (liveModel.homeStrikerOut || liveModel.awayStrikerOut)
+        ? '<span class="league-avg-pill" style="background:rgba(242,193,78,0.1); border-color:rgba(242,193,78,0.18); color:#f5dea0;">Striker-out adjustment applied (-0.25 xG)</span>'
+        : '';
+
+      resultsMatchLine.innerHTML = '<span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">'
+        + '<span class="league-badge" style="text-transform:none; letter-spacing:0.01em; color:#dbe7e1; background:rgba(255,255,255,0.06);">'
+        + '<span class="flag" aria-hidden="true">' + escapeHtml(flag) + '</span>'
+        + '<span class="league-name-text">' + escapeHtml(leagueName) + '</span>'
+        + '</span>'
+        + '<span class="source-badge ' + sourceBadge.cls + '">' + escapeHtml(sourceBadge.label) + '</span>'
+        + '<span style="color:var(--text-muted); font-size:12px;">' + escapeHtml(country) + '</span>'
+        + '</span>'
+        + '<div style="margin-top:8px; line-height:1.9;">'
+        + renderResultTeamBadge(match.home)
+        + '<strong style="color:var(--text); font-weight:600;">' + escapeHtml(match.home.name) + '</strong>'
+        + ' <span style="color:var(--text-muted);">vs</span> '
+        + renderResultTeamBadge(match.away)
+        + '<strong style="color:var(--text); font-weight:600;">' + escapeHtml(match.away.name) + '</strong>'
+        + '<div style="color:var(--text-muted); font-size:12px; line-height:1.5;">' + escapeHtml(match.time) + ' · ' + escapeHtml(match.venue) + '</div>'
+        + sourceTag
+        + '</div>'
+        + '<div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">'
+        + '<span class="league-avg-pill">' + escapeHtml(avg) + '</span>'
+        + '<span class="league-avg-pill" style="background:rgba(90,167,255,0.08); border-color:rgba(90,167,255,0.14); color:#c8def7;">' + escapeHtml(ha) + '</span>'
+        + liveMeta
+        + injuryMeta
+        + (isFollowed(match.leagueId) ? '<span class="league-avg-pill" style="background:rgba(242,193,78,0.1); border-color:rgba(242,193,78,0.18); color:#f5dea0;">★ Following league</span>' : '')
+        + '</div>';
+
+      statBestEdge.textContent = formatPct(best.value);
+      statMarkets.textContent = String(match.bets.length);
+      statPicks.textContent = String(positiveCount);
+      resultsTimestamp.textContent = 'Scanned ' + nowLabel() + (liveModel.available ? ' · form-adjusted' : ' · baseline');
+
+      // Scan preview
+      if (imageDataUrl) {
+        scanThumb.src = imageDataUrl;
+        scanThumb.style.display = 'block';
+        scanThumbPlaceholder.style.display = 'none';
+      } else {
+        scanThumb.removeAttribute('src');
+        scanThumb.style.display = 'none';
+        scanThumbPlaceholder.style.display = 'flex';
+      }
+      scanDesc.textContent = 'We extracted ' + match.bets.length + ' bookmaker prices for ' + match.home.name + ' vs ' + match.away.name + ' and compared them against our model probabilities (' + (league ? league.league_name : 'league') + ' baseline' + (liveModel.available ? ', adjusted by recent form' : '') + ').';
+      scanMeta.textContent = 'Source: ' + (fileName ? fileName : 'Uploaded screenshot') + ' · ' + (league ? (league.flag + ' ' + league.league_name + ' · ' + league.country) : (match.sportLabel || 'Match')) + ' · ' + formSourceLabel;
+
+      // Bet cards
+      betListEl.innerHTML = top5.map((bet, index) => {
+        const rank = index + 1;
+        const valueClass = bet.value >= 0.10 ? '' : (bet.value >= 0.05 ? 'good' : 'fair');
+        const valuePct = formatPct(bet.value);
+        const isTop = rank === 1;
+        const tag = isTop
+          ? '<span class="bet-tag best">Best value</span>'
+          : (bet.value >= 0.08 ? '<span class="bet-tag strong">Strong</span>' : '');
+        return `
+          <div class="bet-card ${isTop ? 'top' : ''}">
+            <div class="bet-rank">
+              <div class="rank-num">${rank}</div>
+            </div>
+            <div class="bet-main">
+              <div class="bet-market-row">
+                <div class="bet-market">${escapeHtml(bet.market)}</div>
+                ${tag}
+              </div>
+              <div class="bet-pick">${escapeHtml(bet.pick)}</div>
+              <div class="bet-metrics">
+                <div class="metric">
+                  <span class="metric-label">Our prob</span>
+                  <span class="metric-val">${formatProb(bet.usedProb)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Odds</span>
+                  <span class="metric-val">${formatOdds(bet.odds)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Fair odds</span>
+                  <span class="metric-val muted">${formatOdds(bet.fairOdds)}</span>
+                </div>
+              </div>
+            </div>
+            <div class="bet-value-box">
+              <div class="value-label">Value</div>
+              <div class="value-num ${valueClass}">${valuePct}</div>
+              <div class="value-sub">edge</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+    // -----------------------------
+    // Filters
+    // -----------------------------
+    function getLeaguesForSport(sport) {
+      return LEAGUES.filter(l => l.sport === sport);
+    }
+
+    function getCountriesForSport(sport, leagueId) {
+      let leagues = getLeaguesForSport(sport);
+      if (leagueId && leagueId !== 'all') {
+        leagues = leagues.filter(l => l.id === leagueId);
+      }
+      return Array.from(new Set(leagues.map(l => l.country))).sort((a,b) => a.localeCompare(b));
+    }
+
+    function renderCountryOptions() {
+      const countries = getCountriesForSport(currentSport, selectedLeagueId);
+      const prev = selectedCountry;
+      countrySelect.innerHTML = '<option value="all">All Countries</option>' + countries.map(c => {
+        // find a flag for display
+        const sample = LEAGUES.find(l => l.sport === currentSport && l.country === c);
+        const flag = sample ? sample.flag : '';
+        return '<option value="' + escapeHtml(c) + '">' + escapeHtml((flag ? flag + ' ' : '') + c) + '</option>';
+      }).join('');
+      if (prev !== 'all' && countries.includes(prev)) {
+        selectedCountry = prev;
+      } else {
+        selectedCountry = 'all';
+      }
+      countrySelect.value = selectedCountry;
+    }
+
+    function renderLeagueOptions() {
+      let leagues = getLeaguesForSport(currentSport);
+      if (selectedCountry !== 'all') {
+        leagues = leagues.filter(l => l.country === selectedCountry);
+      }
+      // Sort: followed first, then country, then name
+      leagues.sort((a,b) => {
+        const fa = isFollowed(a.id) ? 1 : 0;
+        const fb = isFollowed(b.id) ? 1 : 0;
+        if (fa !== fb) return fb - fa;
+        const c = a.country.localeCompare(b.country);
+        if (c !== 0) return c;
+        return a.league_name.localeCompare(b.league_name);
+      });
+
+      const prev = selectedLeagueId;
+      leagueSelect.innerHTML = '<option value="all">All Leagues</option>' + leagues.map(l => {
+        const star = isFollowed(l.id) ? '★ ' : '';
+        return '<option value="' + escapeHtml(l.id) + '">' + escapeHtml(star + l.flag + ' ' + l.league_name + ' (' + l.country + ')') + '</option>';
+      }).join('');
+
+      if (prev !== 'all' && leagues.some(l => l.id === prev)) {
+        selectedLeagueId = prev;
+      } else {
+        selectedLeagueId = 'all';
+      }
+      leagueSelect.value = selectedLeagueId;
+    }
+
+    function refreshFilters() {
+      renderLeagueOptions();
+      renderCountryOptions();
+      // after country options may reset, re-render leagues to reflect country constraint
+      renderLeagueOptions();
+      countrySelect.value = selectedCountry;
+      leagueSelect.value = selectedLeagueId;
+      updateFilterMeta();
+    }
+
+    function syncFilterControls() {
+      leagueSelect.value = selectedLeagueId;
+      countrySelect.value = selectedCountry;
+      matchSearch.value = searchQuery;
+    }
+
+    // -----------------------------
+    // Navigation / interactions
+    // -----------------------------
+    function showHome() {
+      resultsScreen.classList.remove('active');
+      settingsScreen?.classList.remove('active');
+      homeScreen.style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showResults() {
+      homeScreen.style.display = 'none';
+      settingsScreen?.classList.remove('active');
+      resultsScreen.classList.add('active');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showSettings() {
+      homeScreen.style.display = 'none';
+      resultsScreen.classList.remove('active');
+      settingsScreen?.classList.add('active');
+      syncSettingsUI();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function setActiveTab(sport) {
+      currentSport = sport;
+      // Reset filters that may not apply, keep search text
+      selectedLeagueId = 'all';
+      selectedCountry = 'all';
+      tabs.forEach(tab => {
+        const isActive = tab.getAttribute('data-sport') === sport;
+        tab.classList.toggle('active', isActive);
+        tab.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+      refreshFilters();
+      // pick a sensible default selection for the sport
+      const list = getFilteredMatches();
+      selectedMatchId = list[0] ? list[0].id : null;
+      renderMatches();
+      updateSelectedNote();
+    }
+
+    // Tab click handlers
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const sport = tab.getAttribute('data-sport');
+        if (sport === currentSport) return;
+        setActiveTab(sport);
+      });
+    });
+
+    // Filter handlers
+    leagueSelect.addEventListener('change', () => {
+      selectedLeagueId = leagueSelect.value;
+      // If league selected, auto-align country if "all" (optional nice behavior)
+      if (selectedLeagueId !== 'all') {
+        const l = getLeague(selectedLeagueId);
+        if (l && selectedCountry === 'all') {
+          // keep country as all to allow cross-view? No, better set to league's country for clarity
+          selectedCountry = l.country;
+        } else if (l && selectedCountry !== l.country) {
+          selectedCountry = l.country;
+        }
+      }
+      renderCountryOptions();
+      // keep league selection if still valid
+      renderLeagueOptions();
+      leagueSelect.value = selectedLeagueId;
+      countrySelect.value = selectedCountry;
+      renderMatches();
+    });
+
+    countrySelect.addEventListener('change', () => {
+      selectedCountry = countrySelect.value;
+      // If selected league doesn't belong to country, reset it
+      if (selectedLeagueId !== 'all') {
+        const l = getLeague(selectedLeagueId);
+        if (!l || (selectedCountry !== 'all' && l.country !== selectedCountry)) {
+          selectedLeagueId = 'all';
+        }
+      }
+      renderLeagueOptions();
+      leagueSelect.value = selectedLeagueId;
+      renderMatches();
+    });
+
+    matchSearch.addEventListener('input', () => {
+      searchQuery = matchSearch.value;
+      renderMatches();
+    });
+
+    clearFiltersBtn.addEventListener('click', () => {
+      selectedLeagueId = 'all';
+      selectedCountry = 'all';
+      searchQuery = '';
+      matchSearch.value = '';
+      refreshFilters();
+      renderMatches();
+    });
+
+    // Upload button triggers file picker
+    uploadBtn.addEventListener('click', () => {
+      const match = getSelectedMatch();
+      if (!match) {
+        showToast('Pick a match first, then upload your odds screenshot.');
+        return;
+      }
+      oddsInput.click();
+    });
+
+    // When a file is chosen, simulate analysis
+    oddsInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const match = getSelectedMatch();
+      if (!match) {
+        showToast('Please select a match first.');
+        oddsInput.value = '';
+        return;
+      }
+
+      // Read image as data URL for preview
+      const imageDataUrl = await readFileAsDataURL(file);
+      lastUploadedImageUrl = imageDataUrl;
+      lastScanMeta = { name: file.name || 'odds-screenshot.jpg', time: new Date() };
+
+      // Run simulated analysis
+      await runAnalysis(match, imageDataUrl, lastScanMeta.name);
+
+      // Reset input so the same file can be picked again
+      oddsInput.value = '';
+    });
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function delay(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    async function runAnalysis(match, imageDataUrl, fileName) {
+      // Show overlay
+      resetAnalyzingUI();
+      analyzingOverlay.classList.add('active');
+      analyzingOverlay.setAttribute('aria-hidden', 'false');
+      uploadBtn.disabled = true;
+
+      const league = getLeague(match.leagueId);
+      const leagueName = league ? league.league_name : 'league';
+      const steps = [
+        { progress: 18, text: 'Scanning the screenshot for markets and prices...', step: 0 },
+        { progress: 45, text: 'Reading odds for ' + match.home.name + ' vs ' + match.away.name + '...', step: 0 },
+        { progress: 62, text: 'Matching markets to ' + leagueName + ' model (' + (league ? leagueAvgLabel(match.leagueId) : 'league baseline') + ')...', step: 1 },
+        { progress: 82, text: 'Calculating value edges using league-specific baseline...', step: 2 },
+        { progress: 100, text: 'Ranking your top 5 value bets...', step: 2 }
+      ];
+
+      for (let i = 0; i < steps.length; i++) {
+        const s = steps[i];
+        progressBar.style.width = s.progress + '%';
+        analyzingDesc.textContent = s.text;
+        setAnalyzingStep(s.step);
+        await delay(i < 2 ? 700 : 650);
+      }
+
+      // Mark all done briefly
+      setAnalyzingStep(3);
+      await delay(350);
+
+      // Hide overlay and show results
+      analyzingOverlay.classList.remove('active');
+      analyzingOverlay.setAttribute('aria-hidden', 'true');
+      uploadBtn.disabled = false;
+
+      renderResults(match, imageDataUrl, fileName);
+      showResults();
+    }
+
+    // Back / rescan
+    backBtn.addEventListener('click', showHome);
+    settingsBackBtn?.addEventListener('click', showHome);
+    settingsBtn?.addEventListener('click', showSettings);
+
+    rescanBtn.addEventListener('click', () => {
+      showHome();
+      setTimeout(() => {
+        const match = getSelectedMatch();
+        if (match) oddsInput.click();
+      }, 250);
+    });
+
+    // Settings actions
+    saveApiKeyBtn?.addEventListener('click', async () => {
+      const mod = getLiveModule();
+      if (!mod) { showToast('Live-data module not loaded'); return; }
+      const key = (apiKeyInput?.value || '').trim();
+      try {
+        mod.setApiKey?.(key);
+        showToast(key ? 'API key saved' : 'API key cleared (using default if available)');
+        syncSettingsUI();
+        await loadLiveData({ showFeedback: true, force: true });
+        setupAutoRefresh();
+      } catch (e) {
+        console.error(e);
+        showToast('Could not save API key');
+      }
+    });
+
+    refreshLiveBtn?.addEventListener('click', async () => {
+      await loadLiveData({ showFeedback: true, force: true });
+    });
+
+    autoRefreshToggle?.addEventListener('change', () => {
+      const mod = getLiveModule();
+      if (!mod?.setAutoRefresh) { showToast('Live-data module not loaded'); return; }
+      mod.setAutoRefresh(!!autoRefreshToggle.checked);
+      setupAutoRefresh();
+      syncSettingsUI();
+      showToast(autoRefreshToggle.checked ? ('Auto-refresh ON · every ' + getRefreshMinutes() + ' min' + (getRefreshMinutes() === 1 ? '' : 's')) : 'Auto-refresh OFF');
+    });
+
+    refreshIntervalInput?.addEventListener('change', () => {
+      commitRefreshInterval(refreshIntervalInput.value, true);
+    });
+
+    presetButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mins = parseInt(btn.getAttribute('data-minutes'), 10);
+        if (refreshIntervalInput) refreshIntervalInput.value = String(mins);
+        commitRefreshInterval(mins, true);
+      });
+    });
+
+    saveManualFormBtn?.addEventListener('click', () => {
+      const mod = getLiveModule();
+      if (!mod?.saveManualForm) { showToast('Live-data module not loaded'); return; }
+      const t1 = (manualHomeTeam?.value || '').trim();
+      const t2 = (manualAwayTeam?.value || '').trim();
+      const form = parseManualFormText(manualFormInput?.value || '');
+      if ((!t1 && !t2) || form.length === 0) {
+        showToast('Enter a team name and at least one valid score like 2-1');
+        return;
+      }
+      try {
+        if (t1) mod.saveManualForm(t1, form);
+        if (t2) mod.saveManualForm(t2, form);
+        showToast('Manual form saved locally' + (t1 && t2 ? ' for both teams' : ''));
+        // Re-load cached/manual data to merge into the current match list
+        const fallbackMatches = getAllMatches().map(m => ({
+          id: m.id,
+          status: m.status,
+          league: getLeague(m.leagueId)?.league_name || '',
+          leagueId: m.leagueId,
+          sport: getLeague(m.leagueId)?.sport || '',
+          home: m.home,
+          away: m.away
+        }));
+        loadLiveData({ showFeedback: false, force: false, manualOnly: true, fallbackMatches }).catch(() => {});
+        syncSettingsUI();
+      } catch (e) {
+        console.error(e);
+        showToast('Could not save manual form');
+      }
+    });
+
+    // Prevent overlay click-through (no action, just block)
+    analyzingOverlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
+    // -----------------------------
+    // Init
+    // -----------------------------
+    async function init() {
+      currentSport = 'soccer';
+      selectedLeagueId = 'all';
+      selectedCountry = 'all';
+      searchQuery = '';
+      selectedMatchId = (MATCHES.soccer[0] && MATCHES.soccer[0].id) || null;
+      attachLogoUrls();
+      refreshFilters();
+      // default cached state until live fetch completes
+      getAllMatches().forEach(m => { if (!m.dataSource) m.dataSource = 'CACHED'; });
+      renderMatches();
+      updateSelectedNote();
+      syncFilterControls();
+      syncSettingsUI();
+      updateDataStatusBadge('CACHED', getLiveModule()?.getLastUpdated?.() || null);
+
+      // Load live data (safe if module missing)
+      await loadLiveData({ showFeedback: false });
+      setupAutoRefresh();
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }
+      if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+    });
+
+    init();
+  </script>
+</body>
+</html>
