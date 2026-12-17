@@ -3,11 +3,13 @@
  *
  * Data sources (free tiers):
  *  - API-Football (free key): https://www.api-football.com/ (v3.football.api-sports.io)
+ *  - The Odds API (free quota): https://the-odds-api.com/
  *  - TheSportsDB (free): https://www.thesportsdb.com/api/v1/json/3/...
  *  - localStorage cache / manual form fallback
  *
  * Public API (window.ValueEdgeLiveData):
  *  fetchLiveData(options) -> Promise<normalized data>
+ *  fetchLiveOdds(options) -> Promise<odds data or demo fallback>
  *  getCachedData(), clearCache(), getLastUpdated()
  *  setApiKey(key), getApiKey()
  *  getAutoRefresh(), setAutoRefresh(bool)
@@ -18,12 +20,23 @@
 (function (global) {
   'use strict';
 
+  // User: replace PASTE_KEY_HERE with your key from the-odds-api.com - Free plan 500 calls/month.
+  const ODDS_API_KEY = "adf1bc1cd919a0eff25c0a6072703313";
   var API_KEY_DEFAULT = 'YOUR_API_KEY';
+  var ODDS_CACHE_TTL_MS = 15 * 60 * 1000;
+  var ODDS_API_SPORTS = [
+    { key: 'soccer_epl', sport: 'soccer' },
+    { key: 'cricket_ipl', sport: 'cricket' },
+    { key: 'rugby_league_nrl', sport: 'rugby' }
+  ];
   var STORAGE = {
     apiKey: 'valueedge_api_football_key_v1',
     autoRefresh: 'valueedge_auto_refresh_v1',
     refreshInterval: 'valueedge_refresh_interval',
     smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
+    oddsCache: 'valueedge_odds_api_cache_v1',
+    oddsLastCallAt: 'valueedge_odds_api_last_call_v1',
+    oddsRemaining: 'valueedge_odds_api_remaining_v1',
     cache: 'valueedge_live_cache_v1',
     manualForms: 'valueedge_manual_forms_v1',
     usage: 'valueedge_api_usage_v1'
@@ -34,6 +47,8 @@
     THESPORTSDB: 'THESPORTSDB',
     CACHE: 'CACHE',
     MANUAL: 'MANUAL',
+    ODDS_API: 'ODDS_API',
+    DEMO: 'DEMO',
     NONE: 'NONE'
   };
 
@@ -480,6 +495,149 @@
     });
   }
 
+  // ---------------- The Odds API (free plan) ----------------
+  function fetchOddsApiJson(url) {
+    if (!global.fetch) return Promise.reject(new Error('fetch unavailable'));
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var opts = controller ? { signal: controller.signal } : {};
+    return new Promise(function (resolve, reject) {
+      var timer = controller ? setTimeout(function () { controller.abort(); }, 10000) : null;
+      global.fetch(url, opts).then(function (response) {
+        if (timer) clearTimeout(timer);
+        var remainingHeader = response.headers && response.headers.get ? response.headers.get('x-requests-remaining') : null;
+        var remaining = remainingHeader !== null && remainingHeader !== '' ? parseInt(remainingHeader, 10) : null;
+        if (!response.ok) {
+          var httpError = new Error('The Odds API HTTP ' + response.status);
+          httpError.status = response.status;
+          httpError.remaining = isFinite(remaining) ? remaining : null;
+          reject(httpError);
+          return;
+        }
+        response.json().then(function (data) {
+          resolve({ data: data, remaining: isFinite(remaining) ? remaining : null });
+        }).catch(reject);
+      }).catch(function (error) {
+        if (timer) clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  function normalizeOddsApiEvent(event, sportConfig) {
+    var markets = { h2h: [], totals: [] };
+    var seen = Object.create(null);
+    (event.bookmakers || []).forEach(function (bookmaker) {
+      (bookmaker.markets || []).forEach(function (market) {
+        var key = String(market.key || '').toLowerCase();
+        if (!markets[key]) return;
+        (market.outcomes || []).forEach(function (outcome) {
+          var item = {
+            name: outcome.name || '',
+            price: Number(outcome.price),
+            point: outcome.point !== undefined ? Number(outcome.point) : null
+          };
+          if (!Number.isFinite(item.price)) return;
+          var itemKey = key + '|' + normalizeTeam(item.name) + '|' + item.point;
+          if (!seen[itemKey] || item.price > seen[itemKey].price) {
+            seen[itemKey] = item;
+          }
+        });
+      });
+    });
+    Object.keys(seen).forEach(function (itemKey) {
+      var marketKey = itemKey.split('|')[0];
+      markets[marketKey].push(seen[itemKey]);
+    });
+    return {
+      id: 'odds-api-' + String(event.id || ''),
+      homeName: event.home_team || '',
+      awayName: event.away_team || '',
+      leagueName: event.sport_title || sportConfig.key,
+      sportKey: event.sport_key || sportConfig.key,
+      sport: sportConfig.sport,
+      commenceTime: event.commence_time || null,
+      odds: markets,
+      source: SOURCES.ODDS_API
+    };
+  }
+
+  function getOddsCallsRemaining() {
+    var value = read(STORAGE.oddsRemaining, null);
+    var number = value === null || value === '' ? null : parseInt(value, 10);
+    return isFinite(number) ? number : null;
+  }
+
+  function oddsDemoFallback(reason) {
+    return {
+      source: SOURCES.DEMO,
+      fallback: true,
+      matches: [],
+      fetchedAt: null,
+      remaining: getOddsCallsRemaining(),
+      note: reason || 'The Odds API unavailable; using demo/team-form data'
+    };
+  }
+
+  function fetchLiveOdds(options) {
+    var opts = options || {};
+    var now = Date.now();
+    var requestedSport = String(opts.sport || 'soccer').toLowerCase();
+    var sportConfig = ODDS_API_SPORTS.find(function (item) { return item.sport === requestedSport; }) || ODDS_API_SPORTS[0];
+    var oddsCacheKey = STORAGE.oddsCache + '_' + sportConfig.key;
+    var oddsLastCallKey = STORAGE.oddsLastCallAt + '_' + sportConfig.key;
+    var cache = read(oddsCacheKey, null);
+    var lastCallAt = parseInt(read(oddsLastCallKey, 0), 10) || 0;
+
+    if (!opts.force && lastCallAt && (now - lastCallAt) < ODDS_CACHE_TTL_MS) {
+      if (cache && Array.isArray(cache.matches) && cache.matches.length) {
+        return Promise.resolve(Object.assign({}, cache, {
+          source: SOURCES.ODDS_API,
+          fromCache: true,
+          remaining: cache.remaining !== undefined && cache.remaining !== null ? cache.remaining : getOddsCallsRemaining()
+        }));
+      }
+      return Promise.resolve(oddsDemoFallback('The Odds API is cached for 15 minutes; using demo/team-form data'));
+    }
+
+    write(oddsLastCallKey, now);
+    var remaining = getOddsCallsRemaining();
+    var url = 'https://api.the-odds-api.com/v4/sports/' + encodeURIComponent(sportConfig.key)
+      + '/odds/?apiKey=' + encodeURIComponent(ODDS_API_KEY)
+      + '&regions=uk&markets=h2h,totals&oddsFormat=decimal';
+
+    // Query only the selected sport per refresh to conserve the free monthly quota.
+    return fetchOddsApiJson(url).then(function (result) {
+      if (result.remaining !== null) {
+        remaining = result.remaining;
+        write(STORAGE.oddsRemaining, remaining);
+        if (remaining <= 0) {
+          var quotaError = new Error('The Odds API monthly quota is exhausted');
+          quotaError.remaining = remaining;
+          throw quotaError;
+        }
+      }
+      var events = Array.isArray(result.data) ? result.data : [];
+      var matches = events.map(function (event) { return normalizeOddsApiEvent(event, sportConfig); });
+      if (!matches.length) return oddsDemoFallback('No Odds API events returned; using demo/team-form data');
+      var payload = {
+        source: SOURCES.ODDS_API,
+        fallback: false,
+        matches: matches,
+        fetchedAt: new Date().toISOString(),
+        remaining: remaining,
+        calls: 1
+      };
+      write(oddsCacheKey, payload);
+      return payload;
+    }).catch(function (error) {
+      if (error && error.remaining !== undefined && error.remaining !== null) {
+        remaining = error.remaining;
+        write(STORAGE.oddsRemaining, remaining);
+      }
+      return oddsDemoFallback(error && error.message ? error.message : 'The Odds API failed; using demo/team-form data');
+    });
+  }
+
   // ---------------- public fetch ----------------
   function fetchLiveData(options) {
     var opts = options || {};
@@ -589,6 +747,8 @@
     API_KEY_DEFAULT: API_KEY_DEFAULT,
     SOURCES: SOURCES,
     fetchLiveData: fetchLiveData,
+    fetchLiveOdds: fetchLiveOdds,
+    getOddsCallsRemaining: getOddsCallsRemaining,
     getCachedData: getCachedData,
     saveCachedData: saveCachedData,
     clearCache: clearCache,

@@ -1840,6 +1840,12 @@
     .refresh-now-icon { display:inline-block; font-size:13px; }
     @keyframes refresh-spin { to { transform:rotate(360deg); } }
     .home-last-updated { margin-top:4px; color:var(--text-dim); font-size:10px; font-variant-numeric:tabular-nums; }
+    .odds-api-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:5px; color:var(--text-dim); font-size:10px; }
+    .odds-api-status { display:inline-flex; align-items:center; gap:5px; padding:3px 7px; border:1px solid rgba(255,255,255,.08); border-radius:999px; background:rgba(255,255,255,.03); color:#a0a9b2; font-size:9px; font-weight:800; letter-spacing:.06em; }
+    .odds-api-dot { width:6px; height:6px; border-radius:50%; background:#87919a; }
+    .odds-api-status.live { color:#91e9b3; border-color:rgba(45,214,122,.24); background:rgba(45,214,122,.08); }
+    .odds-api-status.live .odds-api-dot { background:#2dd67a; box-shadow:0 0 0 3px rgba(45,214,122,.12); }
+    .odds-api-status.demo .odds-api-dot { background:#929aa2; }
     .data-source-note { margin-top:7px; color:var(--text-dim); font-size:10px; line-height:1.55; }
     .result-team-logo { width:36px; height:36px; border-radius:50%; object-fit:contain; background:#fff; padding:2px; border:1px solid rgba(255,255,255,0.14); vertical-align:middle; }
     .result-team-wrap { display:inline-flex; align-items:center; gap:8px; }
@@ -1903,6 +1909,10 @@
             </button>
           </div>
           <div class="home-last-updated" id="lastRefreshTime" aria-live="polite">Last updated: --:--</div>
+          <div class="odds-api-meta">
+            <span class="odds-api-status demo" id="oddsApiStatus"><span class="odds-api-dot" aria-hidden="true"></span><span id="oddsApiStatusLabel">DEMO</span></span>
+            <span id="oddsCallsLeft">API calls left: --</span>
+          </div>
         </div>
         <div class="summary-right">
           <strong>3 sports</strong>
@@ -2503,6 +2513,7 @@
     const FOLLOW_KEY = 'valueedge_followed_leagues_v1';
     let followedLeagues = loadFollowedLeagues();
     let liveData = null;
+    let liveOddsData = null;
     let autoRefreshTimer = null;
     let countdownTimer = null;
     let nextRefreshAt = null;
@@ -2571,6 +2582,9 @@
     const refreshNowIcon = document.getElementById('refreshNowIcon');
     const refreshNowLabel = document.getElementById('refreshNowLabel');
     const lastRefreshTime = document.getElementById('lastRefreshTime');
+    const oddsApiStatus = document.getElementById('oddsApiStatus');
+    const oddsApiStatusLabel = document.getElementById('oddsApiStatusLabel');
+    const oddsCallsLeft = document.getElementById('oddsCallsLeft');
     const apiUsageText = document.getElementById('apiUsageText');
     const manualHomeTeam = document.getElementById('manualHomeTeam');
     const manualAwayTeam = document.getElementById('manualAwayTeam');
@@ -3160,6 +3174,114 @@
       return merged;
     }
 
+    function updateOddsApiStatus(payload) {
+      const isLive = payload?.source === 'ODDS_API' && !payload?.fallback;
+      if (oddsApiStatus) oddsApiStatus.className = 'odds-api-status ' + (isLive ? 'live' : 'demo');
+      if (oddsApiStatusLabel) oddsApiStatusLabel.textContent = isLive ? 'LIVE' : 'DEMO';
+      const remaining = payload?.remaining ?? getLiveModule()?.getOddsCallsRemaining?.();
+      if (oddsCallsLeft) oddsCallsLeft.textContent = 'API calls left: ' + (remaining === null || remaining === undefined ? '--' : String(remaining));
+    }
+
+    function restoreDemoOdds() {
+      getAllMatches().forEach(match => (match.bets || []).forEach(bet => {
+        if (bet._demoOdds !== undefined) bet.odds = bet._demoOdds;
+      }));
+    }
+
+    function oddsTeamNamesMatch(a, b) {
+      if (teamNamesMatch(a, b)) return true;
+      const logoLookup = window.ValueEdgeLogos?.getLogoUrl;
+      if (typeof logoLookup !== 'function') return false;
+      const logoA = logoLookup(a);
+      return !!logoA && logoA === logoLookup(b);
+    }
+
+    function findOddsApiPrice(event, match, bet) {
+      const market = String(bet.market || '').toLowerCase();
+      const pick = String(bet.pick || '');
+      if (market.includes('1x2') || market.includes('match result') || market.includes('match winner')) {
+        const outcomes = event.odds?.h2h || [];
+        if (/\bdraw\b/i.test(pick)) {
+          const draw = outcomes.find(outcome => String(outcome.name).toLowerCase() === 'draw');
+          return draw ? draw.price : null;
+        }
+        if (teamNamesMatch(pick, match.home.name)) {
+          const eventTeam = oddsTeamNamesMatch(match.home.name, event.homeName) ? event.homeName : event.awayName;
+          const outcome = outcomes.find(item => oddsTeamNamesMatch(item.name, eventTeam));
+          return outcome ? outcome.price : null;
+        }
+        if (teamNamesMatch(pick, match.away.name)) {
+          const eventTeam = oddsTeamNamesMatch(match.away.name, event.homeName) ? event.homeName : event.awayName;
+          const outcome = outcomes.find(item => oddsTeamNamesMatch(item.name, eventTeam));
+          return outcome ? outcome.price : null;
+        }
+      }
+      const sport = getLeague(match.leagueId)?.sport || event.sport;
+      const validTotalMarket = (sport === 'soccer' && /goals?/.test(market))
+        || (sport === 'cricket' && /match total runs/.test(market))
+        || (sport === 'rugby' && /points?/.test(market));
+      const totalPick = validTotalMarket ? pick.match(/\b(over|under)\s*(\d+(?:\.\d+)?)/i) : null;
+      if (totalPick) {
+        const side = totalPick[1].toLowerCase();
+        const point = Number(totalPick[2]);
+        const outcome = (event.odds?.totals || []).find(item =>
+          String(item.name).toLowerCase() === side && Number(item.point) === point
+        );
+        return outcome ? outcome.price : null;
+      }
+      return null;
+    }
+
+    function applyLiveOddsPayload(payload) {
+      liveOddsData = payload || null;
+      updateOddsApiStatus(liveOddsData);
+      if (!liveOddsData || liveOddsData.source !== 'ODDS_API' || liveOddsData.fallback || !Array.isArray(liveOddsData.matches)) {
+        restoreDemoOdds();
+        return 0;
+      }
+      restoreDemoOdds();
+      let updated = 0;
+      liveOddsData.matches.forEach(event => {
+        getAllMatches().forEach(match => {
+          const league = getLeague(match.leagueId);
+          if (league && event.sport && league.sport !== event.sport) return;
+          const direct = oddsTeamNamesMatch(match.home.name, event.homeName) && oddsTeamNamesMatch(match.away.name, event.awayName);
+          const reversed = oddsTeamNamesMatch(match.home.name, event.awayName) && oddsTeamNamesMatch(match.away.name, event.homeName);
+          if (!direct && !reversed) return;
+          match.oddsApiSource = 'LIVE';
+          match.oddsApiUpdatedAt = liveOddsData.fetchedAt || null;
+          (match.bets || []).forEach(bet => {
+            const price = findOddsApiPrice(event, match, bet);
+            if (price === null || price === undefined || !Number.isFinite(Number(price))) return;
+            if (bet._demoOdds === undefined) bet._demoOdds = bet.odds;
+            bet.odds = Number(price);
+            updated++;
+          });
+        });
+      });
+      return updated;
+    }
+
+    async function loadLiveOdds(options = {}) {
+      const mod = getLiveModule();
+      if (!mod?.fetchLiveOdds) {
+        const fallback = { source: 'DEMO', fallback: true, matches: [], remaining: null };
+        applyLiveOddsPayload(fallback);
+        return fallback;
+      }
+      try {
+        const payload = await mod.fetchLiveOdds(options);
+        applyLiveOddsPayload(payload);
+        renderMatches();
+        return payload;
+      } catch (error) {
+        console.warn('The Odds API unavailable; using demo/team-form data', error);
+        const fallback = { source: 'DEMO', fallback: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
+        applyLiveOddsPayload(fallback);
+        return fallback;
+      }
+    }
+
     async function loadLiveData(options = {}) {
       const mod = getLiveModule();
       const showFeedback = !!options.showFeedback;
@@ -3252,6 +3374,7 @@
       scheduledRefreshInFlight = true;
       const dailyRefreshDue = hasDailyRefreshDateChanged();
       try {
+        await loadLiveOdds({ force: false, sport: currentSport });
         await loadLiveData({ silent: true, force: true });
         if (dailyRefreshDue) {
           // This data load is the once-per-date refresh; reuse its freshly built picks.
@@ -4008,6 +4131,7 @@
       if (refreshNowLabel) refreshNowLabel.textContent = 'Refreshing...';
 
       try {
+        await loadLiveOdds({ force: true, sport: currentSport });
         const initialPicks = window.buildSmartPicks?.();
         window.updateBanner?.(initialPicks);
         await loadLiveData({ silent: true, force: true });
@@ -4058,6 +4182,7 @@
     });
 
     refreshLiveBtn?.addEventListener('click', async () => {
+      await loadLiveOdds({ force: true, sport: currentSport });
       await loadLiveData({ showFeedback: true, force: true });
     });
 
@@ -4150,6 +4275,9 @@
 
       // Page-load data fetch doubles as the once-per-local-day refresh when the date changed.
       await loadLiveData({ showFeedback: false });
+      await loadLiveOdds({ force: false, sport: currentSport });
+      const startupPicks = window.buildSmartPicks?.();
+      window.updateBanner?.(startupPicks);
       if (dailyRefreshDue) window.updateBanner?.(window.smartPicksResults);
       recordRefreshCompleted();
       setupAutoRefresh();
