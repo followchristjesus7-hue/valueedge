@@ -1,4 +1,4 @@
-const CACHE = 'valueedge-v1';
+const CACHE = 'valueedge-v3';
 const FILES = ['/valueedge/', '/valueedge/index.html', '/valueedge/manifest.json', '/valueedge/live-data.js', '/valueedge/logos.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
