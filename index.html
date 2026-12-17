@@ -15,6 +15,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&display=swap" rel="stylesheet">
   <style>
+    [hidden] { display: none !important; }
+
     :root {
       --bg: #0a0d10;
       --bg-raised: #11161b;
@@ -295,22 +297,26 @@
       border-radius: 50%;
       display: inline-block;
     }
-    /* ===== Sport tabs ===== */
+    /* ===== Main navigation tabs ===== */
     .tabs {
       display: flex;
-      gap: 8px;
-      margin-bottom: 12px;
+      gap: 4px;
+      margin: 0 0 16px;
       padding: 4px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .tabs::-webkit-scrollbar { display:none; }
 
     .tab {
-      flex: 1;
-      padding: 11px 10px;
+      flex: 1 0 auto;
+      min-width: max-content;
+      padding: 10px 9px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--text-muted);
       background: transparent;
@@ -321,9 +327,33 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 7px;
+      gap: 5px;
       white-space: nowrap;
     }
+
+    .tab-count { min-width:18px; padding:2px 5px; border-radius:999px; background:rgba(45,214,122,0.12); color:#9eeec2; font-size:10px; font-weight:800; text-align:center; }
+    .smart-picks-section { margin: 0 0 20px; }
+    .smart-picks-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:10px; margin:4px 0 12px; }
+    .smart-picks-title { margin:0; color:var(--text); font-size:20px; line-height:1.2; }
+    .smart-picks-subtitle { margin:5px 0 0; color:var(--text-muted); font-size:12px; }
+    .smart-picks-list { display:grid; gap:10px; }
+    .smart-pick-card { padding:14px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
+    .smart-pick-top { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+    .smart-pick-match { color:var(--text); font-size:14px; font-weight:750; line-height:1.4; }
+    .smart-pick-meta { margin-top:4px; color:var(--text-muted); font-size:11px; line-height:1.5; }
+    .smart-pick-badge { flex:0 0 auto; padding:5px 8px; border-radius:999px; font-size:9px; font-weight:850; letter-spacing:.06em; }
+    .smart-pick-badge.strong { color:#8ff0ba; border:1px solid rgba(45,214,122,.24); background:rgba(45,214,122,.11); }
+    .smart-pick-badge.good { color:#f7d98a; border:1px solid rgba(242,193,78,.24); background:rgba(242,193,78,.10); }
+    .smart-pick-badge.lean { color:#c7d3df; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.05); }
+    .smart-pick-selection { margin-top:10px; color:#9eeec2; font-size:13px; font-weight:750; }
+    .smart-pick-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; margin-top:10px; }
+    .smart-pick-stat { padding:8px; border-radius:9px; background:rgba(255,255,255,.035); }
+    .smart-pick-stat-label { display:block; color:var(--text-dim); font-size:9px; text-transform:uppercase; letter-spacing:.05em; }
+    .smart-pick-stat-value { display:block; margin-top:3px; color:var(--text); font-size:12px; font-weight:750; }
+    .smart-pick-stat-value.positive { color:#8ff0ba; }
+    .smart-pick-reason { margin-top:10px; color:var(--text-muted); font-size:11px; line-height:1.55; }
+    .smart-pick-form { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:9px; padding-top:9px; border-top:1px solid rgba(255,255,255,.06); color:var(--text-muted); font-size:10px; line-height:1.5; }
+    .smart-pick-empty { padding:24px 16px; border:1px dashed var(--border-light); border-radius:14px; color:var(--text-muted); text-align:center; font-size:13px; line-height:1.6; }
 
     .tab .tab-icon {
       font-size: 15px;
@@ -1857,7 +1887,25 @@
         </div>
       </div>
 
-      <div class="section-head">
+      <nav class="tabs" id="homeTabs" aria-label="Match views">
+        <button class="tab active" type="button" data-view="all" aria-pressed="true">All Matches</button>
+        <button class="tab" type="button" data-view="smart-picks" aria-pressed="false"><span class="tab-icon" aria-hidden="true">🧠</span><span id="smartPicksTabLabel">Smart Picks</span><span class="tab-count" id="smartPicksCount">0</span></button>
+        <button class="tab" type="button" data-sport="soccer" aria-pressed="false"><span class="tab-icon" aria-hidden="true">⚽</span><span>Soccer</span></button>
+        <button class="tab" type="button" data-sport="rugby" aria-pressed="false"><span class="tab-icon" aria-hidden="true">🏉</span><span>Rugby</span></button>
+        <button class="tab" type="button" data-sport="cricket" aria-pressed="false"><span class="tab-icon" aria-hidden="true">🏏</span><span>Cricket</span></button>
+      </nav>
+
+      <section id="smart-picks-section" class="smart-picks-section" hidden aria-live="polite" aria-labelledby="smartPicksHeading">
+        <div class="smart-picks-heading">
+          <div>
+            <h1 class="smart-picks-title" id="smartPicksHeading">Smart Picks</h1>
+            <p class="smart-picks-subtitle">Top value picks across all sports, sorted by value.</p>
+          </div>
+        </div>
+        <div class="smart-picks-list" id="smart-picks-list"></div>
+      </section>
+
+      <div class="section-head" id="matchSectionHead">
         <div>
           <h1 class="section-title">Matches</h1>
           <p class="section-sub">Pick a game, then scan your odds slip</p>
@@ -1868,22 +1916,7 @@
         </div>
       </div>
 
-      <nav class="tabs" aria-label="Sports">
-        <button class="tab active" data-sport="soccer" aria-pressed="true">
-          <span class="tab-icon" aria-hidden="true">⚽</span>
-          <span>Soccer</span>
-        </button>
-        <button class="tab" data-sport="rugby" aria-pressed="false">
-          <span class="tab-icon" aria-hidden="true">🏉</span>
-          <span>Rugby</span>
-        </button>
-        <button class="tab" data-sport="cricket" aria-pressed="false">
-          <span class="tab-icon" aria-hidden="true">🏏</span>
-          <span>Cricket</span>
-        </button>
-      </nav>
-
-      <div class="filters" aria-label="Match filters">
+      <div class="filters" id="matchFilters" aria-label="Match filters">
         <div class="filter-row">
           <div class="filter-field">
             <label class="filter-label" for="leagueSelect">League</label>
@@ -1915,7 +1948,7 @@
         <!-- Match cards rendered by JS -->
       </div>
 
-      <div class="action-panel">
+      <div class="action-panel" id="matchActionPanel">
         <div class="action-panel-head">
           <h2 class="action-panel-title">Scan your odds</h2>
           <p class="action-panel-desc">Upload a screenshot from your bookmaker. We'll read the odds and rank the best value bets for your selected match.</p>
@@ -2435,7 +2468,8 @@
     // -----------------------------
     // State
     // -----------------------------
-    let currentSport = 'soccer';
+    let currentSport = 'all';
+    let currentView = 'matches';
     let selectedLeagueId = 'all';
     let selectedCountry = 'all';
     let searchQuery = '';
@@ -2457,7 +2491,12 @@
     const homeScreen = document.getElementById('homeScreen');
     const resultsScreen = document.getElementById('resultsScreen');
     const matchListEl = document.getElementById('matchList');
-    const tabs = Array.from(document.querySelectorAll('.tab[data-sport]'));
+    const matchSectionHead = document.getElementById('matchSectionHead');
+    const matchFiltersEl = document.getElementById('matchFilters');
+    const matchActionPanel = document.getElementById('matchActionPanel');
+    const smartPicksSection = document.getElementById('smart-picks-section');
+    const smartPicksCount = document.getElementById('smartPicksCount');
+    const tabs = Array.from(document.querySelectorAll('.tab[data-sport], .tab[data-view]'));
     const uploadBtn = document.getElementById('uploadBtn');
     const oddsInput = document.getElementById('oddsInput');
     const selectedNote = document.getElementById('selectedNote');
@@ -2533,6 +2572,7 @@
     }
 
     function getSportMatches(sport) {
+      if (sport === 'all') return getAllMatches();
       return MATCHES[sport] || [];
     }
 
@@ -2581,7 +2621,7 @@
     function foundLeagueMatchesCurrentFilters(match) {
       // Keep selection if it's in the current sport; filters may hide it, but we prefer visible selection.
       const l = getLeague(match.leagueId);
-      if (!l || l.sport !== currentSport) return false;
+      if (!l || (currentSport !== 'all' && l.sport !== currentSport)) return false;
       const visible = getFilteredMatches().some(m => m.id === match.id);
       return visible;
     }
@@ -3031,6 +3071,7 @@
         updateDataStatusBadge(source, liveData?.lastUpdated || mod.getLastUpdated?.());
         syncSettingsUI();
         renderMatches();
+        window.buildSmartPicks?.();
         // if results screen is showing, re-render for selected match to update probabilities
         const sel = getSelectedMatch();
         if (sel && resultsScreen.classList.contains('active') && lastUploadedImageUrl) {
@@ -3051,6 +3092,7 @@
             applyLiveDataToMatches(cached);
             updateDataStatusBadge(cached.source || 'CACHED', cached.lastUpdated || mod.getLastUpdated?.());
             renderMatches();
+            window.buildSmartPicks?.();
           } else {
             updateDataStatusBadge('CACHED', mod.getLastUpdated?.() || null);
           }
@@ -3197,7 +3239,7 @@
         matchListEl.innerHTML = `
           <div style="padding:28px 18px; text-align:center; background:var(--surface); border:1px dashed var(--border-light); border-radius:16px; color:var(--text-muted);">
             <div style="font-size:15px; font-weight:600; color:var(--text); margin-bottom:6px;">No matches found</div>
-            <div style="font-size:13px; line-height:1.6;">Try another league, country, or search term. You can also clear filters to see all ${escapeHtml(currentSport)} matches.</div>
+            <div style="font-size:13px; line-height:1.6;">Try another league, country, or search term. You can also clear filters to see all ${escapeHtml(currentSport === 'all' ? 'sports' : currentSport)} matches.</div>
           </div>`;
         updateSelectedNote();
         updateFilterMeta();
@@ -3401,7 +3443,7 @@
 
       const hasFilters = parts.length > 0;
       if (!hasFilters) {
-        filterMetaText.textContent = 'Showing all ' + currentSport + ' leagues' + (totalForSport ? ' · ' + visible + ' match' + (visible === 1 ? '' : 'es') : '');
+        filterMetaText.textContent = 'Showing all ' + (currentSport === 'all' ? 'leagues' : currentSport + ' leagues') + (totalForSport ? ' · ' + visible + ' match' + (visible === 1 ? '' : 'es') : '');
       } else {
         filterMetaText.textContent = 'Showing ' + visible + ' of ' + totalForSport + ' · ' + parts.join(' / ');
       }
@@ -3538,7 +3580,7 @@
     // Filters
     // -----------------------------
     function getLeaguesForSport(sport) {
-      return LEAGUES.filter(l => l.sport === sport);
+      return sport === 'all' ? LEAGUES.slice() : LEAGUES.filter(l => l.sport === sport);
     }
 
     function getCountriesForSport(sport, leagueId) {
@@ -3554,7 +3596,7 @@
       const prev = selectedCountry;
       countrySelect.innerHTML = '<option value="all">All Countries</option>' + countries.map(c => {
         // find a flag for display
-        const sample = LEAGUES.find(l => l.sport === currentSport && l.country === c);
+        const sample = LEAGUES.find(l => (currentSport === 'all' || l.sport === currentSport) && l.country === c);
         const flag = sample ? sample.flag : '';
         return '<option value="' + escapeHtml(c) + '">' + escapeHtml((flag ? flag + ' ' : '') + c) + '</option>';
       }).join('');
@@ -3636,18 +3678,35 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function setActiveTab(sport) {
-      currentSport = sport;
-      // Reset filters that may not apply, keep search text
-      selectedLeagueId = 'all';
-      selectedCountry = 'all';
+    function setActiveTab(selection) {
       tabs.forEach(tab => {
-        const isActive = tab.getAttribute('data-sport') === sport;
+        const key = tab.getAttribute('data-view') || tab.getAttribute('data-sport');
+        const isActive = key === selection;
         tab.classList.toggle('active', isActive);
         tab.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
+
+      const isSmartPicks = selection === 'smart-picks';
+      currentView = isSmartPicks ? 'smart-picks' : 'matches';
+      if (smartPicksSection) smartPicksSection.hidden = !isSmartPicks;
+      if (matchSectionHead) matchSectionHead.hidden = isSmartPicks;
+      if (matchFiltersEl) matchFiltersEl.hidden = isSmartPicks;
+      if (matchListEl) matchListEl.hidden = isSmartPicks;
+      if (matchActionPanel) matchActionPanel.hidden = isSmartPicks;
+
+      if (isSmartPicks) {
+        window.buildSmartPicks?.();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const sport = selection === 'all' ? 'all' : selection;
+      currentSport = sport;
+      // Reset filters that may not apply, keep search text.
+      selectedLeagueId = 'all';
+      selectedCountry = 'all';
       refreshFilters();
-      // pick a sensible default selection for the sport
+      // Pick a sensible default selection for the selected sport/view.
       const list = getFilteredMatches();
       selectedMatchId = list[0] ? list[0].id : null;
       renderMatches();
@@ -3657,9 +3716,13 @@
     // Tab click handlers
     tabs.forEach(tab => {
       tab.addEventListener('click', () => {
-        const sport = tab.getAttribute('data-sport');
-        if (sport === currentSport) return;
-        setActiveTab(sport);
+        const selection = tab.getAttribute('data-view') || tab.getAttribute('data-sport');
+        if (selection === 'smart-picks' && currentView === 'smart-picks') {
+          window.buildSmartPicks?.();
+          return;
+        }
+        if (selection !== 'smart-picks' && currentView === 'matches' && selection === currentSport) return;
+        setActiveTab(selection);
       });
     });
 
@@ -3893,16 +3956,24 @@
     // Init
     // -----------------------------
     async function init() {
-      currentSport = 'soccer';
+      currentSport = 'all';
+      currentView = 'matches';
       selectedLeagueId = 'all';
       selectedCountry = 'all';
       searchQuery = '';
-      selectedMatchId = (MATCHES.soccer[0] && MATCHES.soccer[0].id) || null;
+      tabs.forEach(tab => {
+        const key = tab.getAttribute('data-view') || tab.getAttribute('data-sport');
+        const isActive = key === 'all';
+        tab.classList.toggle('active', isActive);
+        tab.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+      selectedMatchId = getAllMatches()[0]?.id || null;
       attachLogoUrls();
       refreshFilters();
       // default cached state until live fetch completes
       getAllMatches().forEach(m => { if (!m.dataSource) m.dataSource = 'CACHED'; });
       renderMatches();
+      window.buildSmartPicks?.();
       updateSelectedNote();
       syncFilterControls();
       syncSettingsUI();
