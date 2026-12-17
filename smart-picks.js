@@ -10,16 +10,32 @@ function calcSmartValue(bet) {
   return { edge, value };
 }
 
+function getSmartTeam(name) {
+  if (typeof getTeam === 'function') return getTeam(name);
+  return { form: [], goalsFor: '—', goalsAgainst: '—', homeBoost: 0, style: 'Recent form unavailable' };
+}
+
+function getSmartFormString(match, side) {
+  const teamName = match?.[side]?.name || '';
+  if (typeof formString === 'function') return formString(teamName);
+  const form = match?.liveData?.[side + 'Form'];
+  if (!Array.isArray(form) || !form.length) return '— — — — —';
+  const results = form.slice(-5).map(item => item.result || (Number(item.gf) > Number(item.ga) ? 'W' : (Number(item.gf) < Number(item.ga) ? 'L' : 'D')));
+  return results.join(' ');
+}
+
 function getReason(match, bet) {
-  const home = getTeam(match.home.name);
-  const away = getTeam(match.away.name);
+  const home = getSmartTeam(match.home.name);
+  const away = getSmartTeam(match.away.name);
+  const homeForm = getSmartFormString(match, 'home');
+  const awayForm = getSmartFormString(match, 'away');
   const market = String(bet.market || '').toLowerCase();
   const pick = String(bet.pick || '');
   if (market.includes('1x2') && pick.includes(match.home.name)) {
-    return `${match.home.name} form ${formString(match.home.name)} • ${home.style} • Home boost +${Math.round(home.homeBoost * 100)}%`;
+    return `${match.home.name} form ${homeForm} • ${home.style} • Home boost +${Math.round(home.homeBoost * 100)}%`;
   }
   if (market.includes('1x2') && pick.includes(match.away.name)) {
-    return `${match.away.name} form ${formString(match.away.name)} • ${away.style}`;
+    return `${match.away.name} form ${awayForm} • ${away.style}`;
   }
   if (market.includes('over')) {
     return `League baseline • ${match.home.name} scores ${home.goalsFor}/game, ${match.away.name} ${away.goalsFor}/game`;
@@ -28,12 +44,12 @@ function getReason(match, bet) {
     return `${match.home.name} scores ${home.goalsFor}/game, concedes ${home.goalsAgainst} • ${match.away.name} scores ${away.goalsFor}/game`;
   }
   if (market.includes('double')) {
-    return `Safer pick covers two outcomes • ${match.home.name} form ${formString(match.home.name)}`;
+    return `Safer pick covers two outcomes • ${match.home.name} form ${homeForm}`;
   }
   if (market.includes('handicap')) {
     return `${match.home.name} average margin and team style support this line • ${home.style}`;
   }
-  return `${match.home.name} ${formString(match.home.name)} vs ${match.away.name} ${formString(match.away.name)}`;
+  return `${match.home.name} ${homeForm} vs ${match.away.name} ${awayForm}`;
 }
 
 function escapeSmartPickText(value) {
@@ -62,6 +78,7 @@ function buildSmartPicks() {
     const box = document.getElementById('smart-picks-list');
     const count = document.getElementById('smartPicksCount');
     if (count) count.textContent = `(${topPicks.length})`;
+    window.updateBestPickSummary?.(topPicks[0] || null);
     if (!section || !box) return topPicks;
 
     if (!topPicks.length) {
@@ -73,8 +90,8 @@ function buildSmartPicks() {
       const { match, bet } = entry;
       const value = entry.value;
       const badge = value > 12 ? { label: 'STRONG', cls: 'strong' } : value > 6 ? { label: 'GOOD', cls: 'good' } : { label: 'LEAN', cls: 'lean' };
-      const homeForm = formString(match.home.name);
-      const awayForm = formString(match.away.name);
+      const homeForm = getSmartFormString(match, 'home');
+      const awayForm = getSmartFormString(match, 'away');
       const odds = Number(bet.odds);
       const probability = Number(bet.prob);
       const league = typeof getLeague === 'function' ? getLeague(match.leagueId) : null;

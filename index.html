@@ -242,9 +242,10 @@
       letter-spacing: -0.01em;
     }
 
-    .summary-value .green {
-      color: var(--accent);
-    }
+    .summary-value .green { color: var(--accent); }
+    .summary-value .edge-green { color: var(--accent); }
+    .summary-value .edge-yellow { color: var(--gold); }
+    .summary-value .edge-grey { color: var(--text-muted); }
 
     .summary-right {
       text-align: right;
@@ -1764,6 +1765,8 @@
       max-width: 100%;
     }
     .data-status-badge .dot { width: 6px; height: 6px; border-radius: 50%; background: #7f8b96; flex-shrink:0; }
+    .data-status-badge .text { overflow-wrap:anywhere; }
+    .data-status-badge.pick-summary .dot { background:var(--accent); box-shadow:0 0 0 3px rgba(45,214,122,0.12); }
     .data-status-badge.live .dot { background: var(--accent); box-shadow: 0 0 0 3px rgba(45,214,122,0.12); }
     .data-status-badge.cached .dot { background: #f2c14e; box-shadow: 0 0 0 3px rgba(242,193,78,0.12); }
     .data-status-badge.manual .dot { background: #b088f9; box-shadow: 0 0 0 3px rgba(176,136,249,0.12); }
@@ -1877,8 +1880,8 @@
       <div class="summary-strip">
         <div class="summary-left">
           <div class="summary-label">Today's best edge</div>
-          <div class="summary-value"><span class="green">+14.8%</span> value</div>
-          <div id="dataStatusBadge" class="data-status-badge cached"><span class="dot" aria-hidden="true"></span><span class="text">CACHED · demo data</span></div>
+          <div class="summary-value"><span id="bestEdgeValue" class="edge-grey">—</span> value</div>
+          <div id="dataStatusBadge" class="data-status-badge pick-summary"><span class="dot" aria-hidden="true"></span><span class="text">Calculating best pick…</span></div>
           <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
         </div>
         <div class="summary-right">
@@ -2798,16 +2801,26 @@
       return { label: 'CACHED', cls: 'cached' };
     }
 
-    function updateDataStatusBadge(source, lastUpdated) {
+    function updateBestPickSummary(bestPick) {
+      const valueEl = document.getElementById('bestEdgeValue');
+      const value = Number(bestPick?.value);
+      const hasBestPick = !!bestPick && Number.isFinite(value);
+      if (valueEl) {
+        valueEl.textContent = hasBestPick ? ((value > 0 ? '+' : '') + value.toFixed(1) + '%') : '—';
+        valueEl.className = value > 10 ? 'edge-green' : (value >= 5 ? 'edge-yellow' : 'edge-grey');
+      }
       if (!dataStatusBadge) return;
-      const s = String(source || (liveData?.source) || 'CACHED').toUpperCase();
-      const offline = !!liveData?.offline || s === 'CACHE' || s === 'OFFLINE';
-      const label = offline ? 'OFFLINE DATA' : (s === 'THESPORTSDB' ? 'LIVE' : s);
-      const cls = s === 'LIVE' ? 'live' : (s === 'MANUAL' ? 'manual' : 'cached');
-      const when = lastUpdated || liveData?.lastUpdated || getLiveModule()?.getLastUpdated?.() || null;
-      dataStatusBadge.className = 'data-status-badge ' + cls;
-      dataStatusBadge.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="text">' + escapeHtml(label) + ' · Updated ' + escapeHtml(relativeTimeLabel(when)) + '</span>';
+      const pickName = hasBestPick
+        ? (bestPick.bet?.pick || (bestPick.match?.home?.name + ' vs ' + bestPick.match?.away?.name))
+        : 'No positive-value pick';
+      const updatedAt = new Date();
+      const currentTime = updatedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      dataStatusBadge.className = 'data-status-badge pick-summary';
+      dataStatusBadge.title = 'Smart Picks updated at ' + currentTime;
+      dataStatusBadge.innerHTML = '<span class="dot" aria-hidden="true"></span><span class="text">'
+        + escapeHtml(pickName) + ' · Updated: Just now · ' + escapeHtml(currentTime) + '</span>';
     }
+    window.updateBestPickSummary = updateBestPickSummary;
 
     function parseManualFormText(text) {
       // Accept "2-1, 0-0, 3-2" or "2:1 0:0 ..."
@@ -3058,7 +3071,6 @@
       const showFeedback = !!options.showFeedback;
       if (!mod) {
         lastLiveLoadError = 'Live-data module not loaded';
-        updateDataStatusBadge('CACHED', getLiveModule()?.getLastUpdated?.() || null);
         if (showFeedback) showToast('Live-data module not loaded');
         return { ok: false, error: lastLiveLoadError };
       }
@@ -3068,7 +3080,6 @@
         liveData = payload || null;
         const merged = applyLiveDataToMatches(liveData);
         const source = (liveData?.source || 'CACHED').toUpperCase();
-        updateDataStatusBadge(source, liveData?.lastUpdated || mod.getLastUpdated?.());
         syncSettingsUI();
         renderMatches();
         window.buildSmartPicks?.();
@@ -3090,11 +3101,8 @@
           if (cached) {
             liveData = cached;
             applyLiveDataToMatches(cached);
-            updateDataStatusBadge(cached.source || 'CACHED', cached.lastUpdated || mod.getLastUpdated?.());
             renderMatches();
             window.buildSmartPicks?.();
-          } else {
-            updateDataStatusBadge('CACHED', mod.getLastUpdated?.() || null);
           }
         } catch (_) { /* ignore */ }
         syncSettingsUI();
@@ -3155,6 +3163,8 @@
       }
       nextRefreshAt = Date.now() + mins * 60 * 1000;
       autoRefreshTimer = setInterval(() => {
+        // Refresh the pick summary on schedule even if a data provider is offline.
+        window.buildSmartPicks?.();
         loadLiveData({ silent: true });
         nextRefreshAt = Date.now() + mins * 60 * 1000;
       }, mins * 60 * 1000);
@@ -3977,7 +3987,6 @@
       updateSelectedNote();
       syncFilterControls();
       syncSettingsUI();
-      updateDataStatusBadge('CACHED', getLiveModule()?.getLastUpdated?.() || null);
 
       // Load live data (safe if module missing)
       await loadLiveData({ showFeedback: false });

@@ -96,7 +96,7 @@
     return getApiKey();
   }
 
-  function getAutoRefresh() { return !!read(STORAGE.autoRefresh, false); }
+  function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
   function setAutoRefresh(value) { write(STORAGE.autoRefresh, !!value); return !!value; }
 
   function getRefreshInterval() {
