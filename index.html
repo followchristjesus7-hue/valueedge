@@ -3175,7 +3175,9 @@
     }
 
     function updateOddsApiStatus(payload) {
-      const isLive = payload?.source === 'ODDS_API' && !payload?.fallback;
+      const oddsApiLive = payload?.source === 'ODDS_API' && !payload?.fallback;
+      const footballLive = String(liveData?.source || '').toUpperCase() === 'API-FOOTBALL';
+      const isLive = oddsApiLive || footballLive;
       if (oddsApiStatus) oddsApiStatus.className = 'odds-api-status ' + (isLive ? 'live' : 'demo');
       if (oddsApiStatusLabel) oddsApiStatusLabel.textContent = isLive ? 'LIVE' : 'DEMO';
       const remaining = payload?.remaining ?? getLiveModule()?.getOddsCallsRemaining?.();
@@ -3295,6 +3297,7 @@
         const payload = await mod.fetchLiveData(options);
         liveData = payload || null;
         const merged = applyLiveDataToMatches(liveData);
+        updateOddsApiStatus(liveOddsData);
         const source = (liveData?.source || 'CACHED').toUpperCase();
         syncSettingsUI();
         renderMatches();
@@ -3320,9 +3323,11 @@
             renderMatches();
             window.buildSmartPicks?.();
           } else {
+            liveData = null;
             window.buildSmartPicks?.();
           }
         } catch (_) { /* ignore */ }
+        updateOddsApiStatus(liveOddsData);
         syncSettingsUI();
         if (showFeedback) showToast('Live data unavailable. Using cached/manual fallback.');
         return { ok: false, error: lastLiveLoadError };
