@@ -35,6 +35,7 @@
     apiFootballHealth: 'valueedge_api_football_health_v1',
     lastFetchSuccess: 'lastFetchSuccess',
     lastFetchTime: 'lastFetchTime',
+    fixturesCache: 'valueedge_fixtures_cache_v1',
     oddsCache: 'valueedge_odds_api_cache_v1',
     oddsLastCallAt: 'valueedge_odds_api_last_call_v1',
     oddsRemaining: 'valueedge_odds_api_remaining_v1',
@@ -155,7 +156,8 @@
     var url = 'https://v3.football.api-sports.io/status';
     console.log('[ValueEdge] validateApiKey() calling /status');
 
-    return fetchJson(url, { headers: headers }, 10000).then(function (json) {
+    // Fast connect check only: /status with 5s timeout.
+    return fetchJson(url, { headers: headers }, 5000).then(function (json) {
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
       var account = json && json.response && (json.response.account || json.response.subscription || json.response.requests) ? json.response : null;
@@ -180,7 +182,8 @@
           write(STORAGE.usage, usage);
         }
       } catch (_) {}
-      write(STORAGE.apiFootballHealth, { success: true, at: Date.now(), invalid: false, message: '', key: clean, validated: true });
+      // Status validated. Mark LIVE source-of-truth; fixtures are fetched separately in background.
+      recordApiFootballHealth(true, { statusValidated: true, message: '' });
       return { ok: true, message: 'Connected' };
     }).catch(function (err) {
       var msg = (err && err.message) ? String(err.message) : 'Validation failed';
@@ -235,7 +238,8 @@
       message: (opts && opts.message) || '',
       key: getApiKey(),
       corsBypass: !!(opts && opts.corsBypass),
-      noMatchesToday: !!(opts && opts.noMatchesToday)
+      noMatchesToday: !!(opts && opts.noMatchesToday),
+      statusValidated: !!(opts && opts.statusValidated)
     };
     // Preserve invalid auth state for same key when a later fetch fails generically.
     if (!state.success && !opts && prev && prev.key === getApiKey()) {
@@ -243,15 +247,18 @@
         state.invalid = true;
         state.message = prev.message || 'Invalid key - check and try again';
       }
-      // Preserve CORS-bypass trust (don't mark valid key invalid because of CORS/network).
       if (prev.corsBypass && !state.invalid) {
         state.corsBypass = true;
         state.message = state.message || prev.message || '';
         state.noMatchesToday = !!prev.noMatchesToday;
       }
+      if (prev.statusValidated && !state.invalid) state.statusValidated = true;
     }
-    // On success, clear invalid/corsBypass uncertainty.
-    if (state.success) { state.invalid = false; state.message = ''; state.corsBypass = false; }
+    if (!state.success && opts && !opts.invalid && prev && prev.key === getApiKey() && prev.statusValidated) {
+      // Non-auth fixture/network failure should not erase a successful /status validation.
+      state.statusValidated = true;
+    }
+    if (state.success) { state.invalid = false; state.message = state.message || ''; state.corsBypass = false; state.statusValidated = true; }
 
     // Single source-of-truth flags for all pages.
     try {
@@ -292,6 +299,11 @@
 
     // CORS-bypass trust save: key saved but browser couldn't validate status endpoint.
     if (health && health.key === key && health.corsBypass && !health.invalid) return 'LIVE';
+    // Status validated but fixtures not fetched yet / failed non-auth: keep LIVE from status.
+    if (health && health.key === key && health.statusValidated && !health.invalid) {
+      var ageValidated = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
+      if (ageValidated >= 0 && ageValidated <= 24 * 60 * 60 * 1000) return 'LIVE';
+    }
 
     var age = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
     return (lastFetchSuccess && age >= 0 && age <= 15 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
@@ -361,17 +373,25 @@
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var opts = Object.assign({}, options || {});
     if (controller) opts.signal = controller.signal;
+    var timeout = typeof timeoutMs === 'number' ? timeoutMs : 5000;
     console.log('[ValueEdge] fetch:', url);
 
     return new Promise(function (resolve, reject) {
-      var timer = null;
-      if (controller && timeoutMs) {
-        timer = setTimeout(function () {
-          try { controller.abort(); } catch (_) {}
-        }, timeoutMs);
-      }
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { controller && controller.abort(); } catch (_) {}
+        console.error('[ValueEdge] fetch timeout:', url);
+        var timeoutErr = new Error('Timed out - check internet, tap again');
+        timeoutErr.name = 'AbortError';
+        reject(timeoutErr);
+      }, timeout);
+
       safeFetch(url, opts).then(function (res) {
-        if (timer) clearTimeout(timer);
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         console.log('[ValueEdge] HTTP status:', res.status, 'for', url);
         if (!res.ok) {
           var err = new Error('HTTP ' + res.status);
@@ -380,10 +400,12 @@
         }
         return res.json().then(resolve).catch(reject);
       }).catch(function (err) {
-        if (timer) clearTimeout(timer);
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         if (err && err.name === 'AbortError') {
           console.error('[ValueEdge] fetch timeout:', url);
-          var timeoutErr = new Error('API timed out - check internet');
+          var timeoutErr = new Error('Timed out - check internet, tap again');
           timeoutErr.name = 'AbortError';
           return reject(timeoutErr);
         }
@@ -442,11 +464,11 @@
     var lastHttpStatus = null;
 
     // Primary endpoint (correct, date-based): today's fixtures including not-started/live/finished.
-    // Use exact requested endpoint format. Also try per-status fallback if needed.
+    // Use exact requested endpoint format.
     var url = 'https://v3.football.api-sports.io/fixtures?date=' + encodeURIComponent(date) + '&status=NS-LIVE-FT';
     calls += 1;
 
-    return fetchJson(url, { headers: headers }, 10000).then(function (json) {
+    return fetchJson(url, { headers: headers }, 5000).then(function (json) {
       incrementApiUsage(1);
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
@@ -590,9 +612,19 @@
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var opts = controller ? { signal: controller.signal } : {};
     return new Promise(function (resolve, reject) {
-      var timer = controller ? setTimeout(function () { controller.abort(); }, 10000) : null;
+      var done = false;
+      var timer = setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { controller && controller.abort(); } catch (_) {}
+        var timeoutErr = new Error('Timed out - check internet, tap again');
+        timeoutErr.name = 'AbortError';
+        reject(timeoutErr);
+      }, 5000);
       global.fetch(url, opts).then(function (response) {
-        if (timer) clearTimeout(timer);
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
         var remainingHeader = response.headers && response.headers.get ? response.headers.get('x-requests-remaining') : null;
         var remaining = remainingHeader !== null && remainingHeader !== '' ? parseInt(remainingHeader, 10) : null;
         if (!response.ok) {
@@ -606,7 +638,15 @@
           resolve({ data: data, remaining: isFinite(remaining) ? remaining : null });
         }).catch(reject);
       }).catch(function (error) {
-        if (timer) clearTimeout(timer);
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (error && error.name === 'AbortError') {
+          var timeoutErr = new Error('Timed out - check internet, tap again');
+          timeoutErr.name = 'AbortError';
+          reject(timeoutErr);
+          return;
+        }
         reject(error);
       });
     });
@@ -728,32 +768,72 @@
   }
 
   // ---------------- public live fetch ----------------
+  function getFixturesCache() {
+    return read(STORAGE.fixturesCache, null);
+  }
+
+  function isFixturesCacheFresh(cache, date) {
+    if (!cache || cache.date !== date) return false;
+    var ts = Date.parse(cache.lastUpdated || cache.fetchedAt || '');
+    if (!ts) return false;
+    return (Date.now() - ts) <= (15 * 60 * 1000);
+  }
+
   function fetchLiveData(options) {
     var opts = options || {};
     var now = new Date().toISOString();
     var key = getApiKey();
+    var today = getTodayDate();
 
     if (!key) {
       recordApiFootballHealth(false, { message: 'No API-Football key configured' });
       return Promise.resolve(offlineResult('No API-Football key configured'));
     }
 
+    var cache = getFixturesCache();
+    if (!opts.force && isFixturesCacheFresh(cache, today)) {
+      console.log('[ValueEdge] Using cached fixtures (15 min cache):', cache.lastUpdated);
+      recordApiFootballHealth(true, { noMatchesToday: !!cache.noMatchesToday, message: cache.noMatchesToday ? 'No matches today' : '' });
+      return Promise.resolve({
+        source: SOURCES.API_FOOTBALL,
+        lastUpdated: cache.lastUpdated || now,
+        matches: Array.isArray(cache.matches) ? cache.matches : [],
+        usage: getApiUsage(),
+        note: cache.note || 'Cached fixtures',
+        noMatchesToday: !!cache.noMatchesToday,
+        cached: true
+      });
+    }
+
     return fetchApiFootball(opts).then(function (apiFootballData) {
       var noMatchesToday = !!(apiFootballData && apiFootballData.noMatchesToday);
-      recordApiFootballHealth(true, { noMatchesToday: noMatchesToday, message: noMatchesToday ? 'No matches today' : '' });
-      return {
+      var payload = {
         source: SOURCES.API_FOOTBALL,
         lastUpdated: apiFootballData && apiFootballData.lastUpdated ? apiFootballData.lastUpdated : now,
         matches: Array.isArray(apiFootballData && apiFootballData.matches) ? apiFootballData.matches : [],
         usage: apiFootballData && apiFootballData.usage ? apiFootballData.usage : getApiUsage(),
         note: (apiFootballData && apiFootballData.note) || (noMatchesToday ? 'No matches today' : 'Live data from API-Football'),
-        noMatchesToday: noMatchesToday
+        noMatchesToday: noMatchesToday,
+        cached: false
       };
+      try {
+        write(STORAGE.fixturesCache, {
+          date: today,
+          lastUpdated: payload.lastUpdated,
+          fetchedAt: new Date().toISOString(),
+          matches: payload.matches,
+          note: payload.note,
+          noMatchesToday: payload.noMatchesToday
+        });
+      } catch (e) { console.warn('[ValueEdge] Could not cache fixtures:', e); }
+      recordApiFootballHealth(true, { noMatchesToday: noMatchesToday, message: noMatchesToday ? 'No matches today' : '' });
+      return payload;
     }).catch(function (err) {
       console.warn('[ValueEdge] Live fetch failed; staying OFFLINE (no demo fallback)', err);
       var msg = (err && err.message) || 'Live fetch failed';
       var lower = String(msg).toLowerCase();
       var invalid = lower.indexOf('invalid key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0;
+      // On fetch failure, keep stale cache visible? No: offline means no fake/stale live claim except source-of-truth rules.
       recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
       return offlineResult(msg);
     });
