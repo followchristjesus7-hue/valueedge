@@ -20,7 +20,7 @@
 (function (global) {
   'use strict';
 
-  // User: replace PASTE_KEY_HERE with your key from the-odds-api.com - Free plan 500 calls/month.
+  // User: replace [YOUR_KEY] with your key from the-odds-api.com - Free plan 500 calls/month.
   const ODDS_API_KEY = "adf1bc1cd919a0eff25c0a6072703313";
   var API_KEY_DEFAULT = 'YOUR_API_KEY';
   var ODDS_CACHE_TTL_MS = 15 * 60 * 1000;
