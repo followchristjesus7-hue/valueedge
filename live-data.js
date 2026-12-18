@@ -86,14 +86,82 @@
   function setApiKey(key) {
     var clean = String(key || '').trim();
     if (!clean) clean = API_KEY_DEFAULT;
-    var previous = read(STORAGE.apiKey, API_KEY_DEFAULT);
     write(STORAGE.apiKey, clean);
-    if (previous !== clean) write(STORAGE.apiFootballHealth, { success: false, at: 0 });
+    if (!clean || clean === API_KEY_DEFAULT) {
+      write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '' });
+    } else {
+      // Preserve success state? no - force revalidation on explicit save.
+      var prev = read(STORAGE.apiFootballHealth, null);
+      if (!prev || prev.key !== clean) write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '', key: clean });
+    }
     return getApiKey();
   }
 
-  function recordApiFootballHealth(success) {
-    var state = { success: !!success, at: Date.now() };
+  function getApiKeyError() {
+    var key = getApiKey();
+    if (!key || key === API_KEY_DEFAULT) return '';
+    var health = read(STORAGE.apiFootballHealth, null);
+    return health && health.invalid ? (health.message || 'Invalid key - check and try again') : '';
+  }
+
+  function validateApiKey(key) {
+    var clean = String(key || '').trim();
+    if (!clean) {
+      write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '' });
+      return Promise.resolve({ ok: false, offline: true, message: 'No API key' });
+    }
+    var headers = { 'x-apisports-key': clean };
+    return fetchJson('https://v3.football.api-sports.io/status', { headers: headers }, 8000).then(function (json) {
+      var errors = json && json.errors;
+      var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
+      var account = json && json.response && (json.response.account || json.response.subscription || json.response.requests) ? json.response : null;
+      if (hasErrors || !account) {
+        var msg = 'Invalid key - check and try again';
+        if (errors && typeof errors === 'object' && !Array.isArray(errors)) {
+          var vals = Object.keys(errors).map(function (k) { return errors[k]; }).filter(Boolean);
+          if (vals.length) msg = 'Invalid key - ' + String(vals[0]);
+        } else if (typeof errors === 'string' && errors.trim()) {
+          msg = 'Invalid key - ' + errors.trim();
+        }
+        write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: true, message: msg, key: clean });
+        return { ok: false, invalid: true, message: msg };
+      }
+      // store usage if present
+      try {
+        var req = account.requests || {};
+        if (req.current !== undefined || req.limit_day !== undefined) {
+          var usage = { date: todayKey(), used: req.current != null ? Number(req.current) : null, limit: req.limit_day != null ? Number(req.limit_day) : null, remaining: req.limit_day != null && req.current != null ? (Number(req.limit_day) - Number(req.current)) : null };
+          write(STORAGE.usage, usage);
+        }
+      } catch (_) {}
+      write(STORAGE.apiFootballHealth, { success: true, at: Date.now(), invalid: false, message: '', key: clean });
+      return { ok: true, message: 'Connected' };
+    }).catch(function (err) {
+      var msg = (err && err.message) ? String(err.message) : 'Validation failed';
+      // Network/timeout etc: don't mark as invalid key unless clearly auth; keep offline.
+      var lower = msg.toLowerCase();
+      var invalid = lower.indexOf('401') >= 0 || lower.indexOf('403') >= 0 || lower.indexOf('invalid') >= 0 || lower.indexOf('token') >= 0;
+      write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: invalid, message: invalid ? 'Invalid key - check and try again' : msg, key: clean });
+      return { ok: false, invalid: invalid, message: invalid ? 'Invalid key - check and try again' : msg, network: !invalid };
+    });
+  }
+
+  function recordApiFootballHealth(success, opts) {
+    var prev = read(STORAGE.apiFootballHealth, null) || {};
+    var state = {
+      success: !!success,
+      at: Date.now(),
+      invalid: !!(opts && opts.invalid),
+      message: (opts && opts.message) || '',
+      key: getApiKey()
+    };
+    // If a real fetch failed but we previously knew key was invalid, keep invalid flag/message.
+    if (!state.success && !opts && prev && prev.invalid && prev.key === getApiKey()) {
+      state.invalid = true;
+      state.message = prev.message || 'Invalid key - check and try again';
+    }
+    // On success, clear invalid.
+    if (state.success) { state.invalid = false; state.message = ''; }
     write(STORAGE.apiFootballHealth, state);
     return state;
   }
@@ -102,8 +170,9 @@
     var key = getApiKey();
     if (!key || key === API_KEY_DEFAULT) return 'OFFLINE';
     var health = read(STORAGE.apiFootballHealth, null);
+    if (!health || health.key !== key) return 'OFFLINE';
     var age = health && health.at ? Date.now() - Number(health.at) : Infinity;
-    return health && health.success && age >= 0 && age <= 15 * 60 * 1000 ? 'LIVE' : 'OFFLINE';
+    return health.success && !health.invalid && age >= 0 && age <= 15 * 60 * 1000 ? 'LIVE' : 'OFFLINE';
   }
 
   function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
@@ -511,6 +580,8 @@
     getOddsCallsRemaining: getOddsCallsRemaining,
     getLastUpdated: getLastUpdated,
     getApiKey: getApiKey,
+    getApiKeyError: getApiKeyError,
+    validateApiKey: validateApiKey,
     getApiStatus: getApiStatus,
     setApiKey: setApiKey,
     getAutoRefresh: getAutoRefresh,

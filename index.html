@@ -1812,6 +1812,15 @@
     .settings-textarea { min-height: 84px; resize: vertical; line-height:1.5; }
     .settings-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .settings-row .settings-input { flex:1; min-width:0; }
+    .api-key-row { align-items:stretch; }
+    .api-key-input-wrap { position:relative; flex:1 1 220px; min-width:0; display:flex; }
+    .api-key-input-wrap .settings-input { padding-right:46px; width:100%; }
+    .key-visibility-btn { position:absolute; right:8px; top:50%; transform:translateY(-50%); width:34px; height:34px; border:none; border-radius:8px; background:transparent; color:var(--text-muted); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+    .key-visibility-btn:hover { color:var(--text); background:rgba(255,255,255,.05); }
+    .api-key-error { display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(235,87,87,.1); border:1px solid rgba(235,87,87,.28); color:#ff9a9a; font-size:12px; line-height:1.5; }
+    .api-key-error.show { display:block; }
+    .settings-input.input-error { border-color:rgba(235,87,87,.55); box-shadow:0 0 0 3px rgba(235,87,87,.08); }
+
     .btn-secondary { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all var(--transition); white-space: nowrap; }
     .btn-secondary:hover { background: var(--surface-3); border-color: #445161; }
     .btn-secondary.primary { background: rgba(45,214,122,0.12); color: #9eeec2; border-color: rgba(45,214,122,0.25); }
@@ -2045,13 +2054,19 @@
         <div class="settings-card-title">API-Football key</div>
         <p class="settings-card-desc">Paste your API-Football key to fetch live matches and odds. The key is stored locally in this browser.</p>
         <label class="settings-label" for="apiKeyInput">API key</label>
-        <div class="settings-row">
-          <input id="apiKeyInput" class="settings-input" type="password" placeholder="Paste API-Football key" autocomplete="off" spellcheck="false">
-          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button">Save key</button>
+        <div class="settings-row api-key-row">
+          <div class="api-key-input-wrap">
+            <input id="apiKeyInput" class="settings-input" type="password" placeholder="Paste API-Football key" autocomplete="off" spellcheck="false">
+            <button id="toggleApiKeyVisibility" class="key-visibility-btn" type="button" aria-label="Show API key" aria-pressed="false" title="Show key">
+              <svg id="eyeIcon" viewBox="0 0 24 24" fill="none" width="18" height="18" aria-hidden="true">
+                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" stroke="currentColor" stroke-width="1.7"/>
+                <circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.7"/>
+              </svg>
+            </button>
+          </div>
+          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button">Save &amp; Connect</button>
         </div>
-        <div class="settings-row" id="connectApiKeySettingsRow" style="margin-top:12px; display:none;">
-          <button id="connectApiKeySettingsBtn" class="btn-primary" type="button" style="width:100%; justify-content:center; padding:16px 18px; font-size:16px;">Connect API key</button>
-        </div>
+        <div id="apiKeyError" class="api-key-error" role="alert" aria-live="polite"></div>
         <div class="tiny-note">Live picks appear only when the key is valid and the last fetch succeeded.</div>
       </div>
 
@@ -2386,7 +2401,6 @@
     const homeStatusTextEl = document.getElementById('homeStatusText');
     const offlineStateEl = document.getElementById('offlineState');
     const connectApiKeyBtn = document.getElementById('connectApiKeyBtn');
-    const connectApiKeySettingsBtn = document.getElementById('connectApiKeySettingsBtn');
     const liveCountBadge = document.getElementById('liveCountBadge');
     const tabs = Array.from(document.querySelectorAll('.tab[data-sport], .tab[data-view]'));
     const uploadBtn = document.getElementById('uploadBtn');
@@ -3152,9 +3166,14 @@
       const isLive = getApiFootballStatus() === 'LIVE';
       const hasMatches = getAllMatches().length > 0;
       const showOffline = !isLive || !hasMatches;
+      const apiKeyError = getLiveModule()?.getApiKeyError?.() || '';
       if (offlineStateEl) {
         offlineStateEl.hidden = !showOffline;
         offlineStateEl.classList.toggle('show', showOffline);
+        const title = offlineStateEl.querySelector('.offline-state-title');
+        const copy = offlineStateEl.querySelector('.offline-state-copy');
+        if (title) title.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API key to see live picks';
+        if (copy) copy.textContent = apiKeyError ? (apiKeyError + '. Fix the key in Settings to load live picks.') : 'No fake matches, no fake odds, and no demo picks are shown until a valid API-Football key loads live data.';
       }
       if (matchSectionHead) matchSectionHead.style.display = showOffline ? 'none' : '';
       if (matchFiltersEl) matchFiltersEl.style.display = showOffline ? 'none' : '';
@@ -3177,11 +3196,7 @@
       if (lastRefreshTime) lastRefreshTime.textContent = 'Last updated: ' + (isLive && lastUpdatedIso ? formatClockTime(new Date(lastUpdatedIso)) : '--:--');
       if (connectApiKeyBtn) connectApiKeyBtn.style.display = isLive ? 'none' : '';
 
-      // Settings: OFFLINE shows a big connect button; LIVE shows last updated + API calls left.
-      const connectRow = document.getElementById('connectApiKeySettingsRow');
-      if (connectRow) connectRow.style.display = isLive ? 'none' : 'block';
-      const connectBtn = document.getElementById('connectApiKeySettingsBtn');
-      if (connectBtn) connectBtn.style.display = isLive ? 'none' : 'inline-flex';
+      // LIVE shows last updated + API calls left. OFFLINE shows empty-state CTA on home.
       const liveMeta = document.getElementById('liveMetaFields');
       if (liveMeta) liveMeta.style.display = isLive ? '' : 'none';
 
@@ -3263,7 +3278,9 @@
         renderMatches();
         window.buildSmartPicks?.();
         window.updateBanner?.(window.smartPicksResults);
-        if (showFeedback) showToast('OFFLINE - Connect API key to see live picks');
+        const apiErr = mod.getApiKeyError?.();
+        if (apiErr) showApiKeyError(apiErr);
+        if (showFeedback) showToast(apiErr ? 'Invalid key - check and try again' : 'OFFLINE - Connect API key to see live picks');
         return { ok: false, error: lastLiveLoadError };
       } finally {
         if (refreshLiveBtn) { refreshLiveBtn.disabled = false; refreshLiveBtn.textContent = 'Refresh Live Data Now'; }
@@ -3363,10 +3380,8 @@
 
     function syncSettingsUI() {
       const mod = getLiveModule();
-      if (apiKeyInput && mod?.getApiKey) {
-        const k = mod.getApiKey() || '';
-        if (apiKeyInput.value !== k) apiKeyInput.value = k;
-      }
+      // Do NOT overwrite apiKeyInput here; it is loaded from localStorage on settings open
+      // and must never be cleared by re-render/navigation/refresh cycles.
       if (autoRefreshToggle && mod?.getAutoRefresh) {
         autoRefreshToggle.checked = !!mod.getAutoRefresh();
       }
@@ -3845,6 +3860,7 @@
       homeScreen.style.display = 'none';
       resultsScreen.classList.remove('active');
       settingsScreen?.classList.add('active');
+      syncApiKeyInputFromStorage();
       syncSettingsUI();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -4085,20 +4101,104 @@
 
     refreshNowBtn?.addEventListener('click', runRefreshNow);
 
+    function showApiKeyError(message) {
+      const el = document.getElementById('apiKeyError');
+      if (el) {
+        el.textContent = message || '';
+        el.classList.toggle('show', !!message);
+      }
+      apiKeyInput?.classList.toggle('input-error', !!message);
+    }
+
+    function clearApiKeyError() { showApiKeyError(''); }
+
+    function syncApiKeyInputFromStorage() {
+      const mod = getLiveModule();
+      if (!apiKeyInput || !mod?.getApiKey) return;
+      const stored = mod.getApiKey() || '';
+      const hasRealKey = !!(stored && stored !== 'YOUR_API_KEY');
+      // Always load saved key from localStorage when opening settings.
+      apiKeyInput.value = hasRealKey ? stored : '';
+      const err = mod.getApiKeyError?.() || '';
+      if (err) showApiKeyError(err); else clearApiKeyError();
+    }
+
+    const toggleApiKeyVisibilityBtn = document.getElementById('toggleApiKeyVisibility');
+    toggleApiKeyVisibilityBtn?.addEventListener('click', () => {
+      if (!apiKeyInput) return;
+      const show = apiKeyInput.type === 'password';
+      apiKeyInput.type = show ? 'text' : 'password';
+      toggleApiKeyVisibilityBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      toggleApiKeyVisibilityBtn.setAttribute('aria-label', show ? 'Hide API key' : 'Show API key');
+      toggleApiKeyVisibilityBtn.title = show ? 'Hide key' : 'Show key';
+    });
+    apiKeyInput?.addEventListener('input', () => {
+      // User is editing; clear stale invalid error until they save/connect again.
+      clearApiKeyError();
+    });
+
     // Settings actions
     saveApiKeyBtn?.addEventListener('click', async () => {
       const mod = getLiveModule();
       if (!mod) { showToast('Live-data module not loaded'); return; }
       const key = (apiKeyInput?.value || '').trim();
+      clearApiKeyError();
       try {
         mod.setApiKey?.(key);
-        showToast(key ? 'API key saved' : 'API key cleared (using default if available)');
         syncSettingsUI();
-        await loadLiveData({ showFeedback: true, force: true });
+        updateLiveDataMetaUI();
+
+        if (!key) {
+          clearLiveMatches();
+          liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null };
+          liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
+          window.smartPicksResults = [];
+          updateHeaderStatusPill();
+          updateLiveDataMetaUI();
+          renderMatches();
+          window.buildSmartPicks?.();
+          window.updateBanner?.(window.smartPicksResults);
+          showToast('API key cleared. App is OFFLINE.');
+          return;
+        }
+
+        saveApiKeyBtn.disabled = true;
+        saveApiKeyBtn.textContent = 'Connecting...';
+        const validation = await mod.validateApiKey?.(key);
+        if (!validation || !validation.ok) {
+          const msg = (validation && validation.message) ? validation.message : 'Invalid key - check and try again';
+          // invalid key -> explicit error, never silently offline
+          showApiKeyError(msg.includes('Invalid key') ? 'Invalid key - check and try again' : msg);
+          clearLiveMatches();
+          liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null };
+          liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
+          window.smartPicksResults = [];
+          updateHeaderStatusPill();
+          updateLiveDataMetaUI();
+          renderMatches();
+          window.buildSmartPicks?.();
+          window.updateBanner?.(window.smartPicksResults);
+          showToast(msg.includes('Invalid key') ? 'Invalid key - check and try again' : 'Could not validate key');
+          return;
+        }
+
+        showToast('API key saved. Connected.');
+        await loadLiveData({ showFeedback: false, force: true, sport: currentSport });
         setupAutoRefresh();
+        updateHeaderStatusPill();
+        updateLiveDataMetaUI();
+        if (getApiFootballStatus() !== 'LIVE') {
+          // validated but fetch failed - show explicit error (not silent)
+          showApiKeyError('Key validated but live data fetch failed. Try Refresh Now.');
+        }
       } catch (e) {
         console.error(e);
+        showApiKeyError('Could not validate key. Check connection and try again.');
         showToast('Could not save API key');
+      } finally {
+        saveApiKeyBtn.disabled = false;
+        saveApiKeyBtn.textContent = 'Save & Connect';
+        syncSettingsUI();
       }
     });
 
@@ -4114,7 +4214,6 @@
       }, 120);
     }
     connectApiKeyBtn?.addEventListener('click', goToApiKeyInput);
-    connectApiKeySettingsBtn?.addEventListener('click', goToApiKeyInput);
 
 
     autoRefreshToggle?.addEventListener('change', () => {
