@@ -4,52 +4,25 @@ function calcSmartValue(bet) {
   if (!Number.isFinite(odds) || odds <= 1 || !Number.isFinite(probability) || probability < 0 || probability > 1) {
     return { edge: 0, value: Number.NEGATIVE_INFINITY };
   }
-  const bookieProb = 1 / odds;
-  const edge = probability - bookieProb;
-  const value = (probability * odds - 1) * 100;
-  return { edge, value };
-}
-
-function getSmartTeam(name) {
-  if (typeof getTeam === 'function') return getTeam(name);
-  return { form: [], goalsFor: '—', goalsAgainst: '—', homeBoost: 0, style: 'Recent form unavailable' };
+  const edge = probability - (1 / odds);
+  return { edge, value: (probability * odds - 1) * 100 };
 }
 
 function getSmartFormString(match, side) {
-  const teamName = match?.[side]?.name || '';
-  if (typeof formString === 'function') return formString(teamName);
-  const form = match?.liveData?.[side + 'Form'];
-  if (!Array.isArray(form) || !form.length) return '— — — — —';
-  const results = form.slice(-5).map(item => item.result || (Number(item.gf) > Number(item.ga) ? 'W' : (Number(item.gf) < Number(item.ga) ? 'L' : 'D')));
-  return results.join(' ');
+  const name = match?.[side]?.name || '';
+  const team = typeof getTeam === 'function' ? getTeam(name) : null;
+  if (team?.form?.length) return team.form.slice(-5).join(' ');
+  const liveForm = match?.liveData?.[side + 'Form'];
+  if (Array.isArray(liveForm) && liveForm.length) {
+    return liveForm.slice(-5).map(item => item.result || '').filter(Boolean).join(' ');
+  }
+  return '';
 }
 
-function getReason(match, bet) {
-  const home = getSmartTeam(match.home.name);
-  const away = getSmartTeam(match.away.name);
+function getReason(match) {
   const homeForm = getSmartFormString(match, 'home');
   const awayForm = getSmartFormString(match, 'away');
-  const market = String(bet.market || '').toLowerCase();
-  const pick = String(bet.pick || '');
-  if (market.includes('1x2') && pick.includes(match.home.name)) {
-    return `${match.home.name} form ${homeForm} • ${home.style} • Home boost +${Math.round(home.homeBoost * 100)}%`;
-  }
-  if (market.includes('1x2') && pick.includes(match.away.name)) {
-    return `${match.away.name} form ${awayForm} • ${away.style}`;
-  }
-  if (market.includes('over')) {
-    return `League baseline • ${match.home.name} scores ${home.goalsFor}/game, ${match.away.name} ${away.goalsFor}/game`;
-  }
-  if (market.includes('btts') || market.includes('both teams')) {
-    return `${match.home.name} scores ${home.goalsFor}/game, concedes ${home.goalsAgainst} • ${match.away.name} scores ${away.goalsFor}/game`;
-  }
-  if (market.includes('double')) {
-    return `Safer pick covers two outcomes • ${match.home.name} form ${homeForm}`;
-  }
-  if (market.includes('handicap')) {
-    return `${match.home.name} average margin and team style support this line • ${home.style}`;
-  }
-  return `${match.home.name} ${homeForm} vs ${match.away.name} ${awayForm}`;
+  return `Live odds compared with recent form: ${homeForm} vs ${awayForm}`;
 }
 
 function escapeSmartPickText(value) {
@@ -64,12 +37,14 @@ function escapeSmartPickText(value) {
 function buildSmartPicks(options = {}) {
   options = options || {};
   try {
-    const all = getAllMatches();
+    const apiStatus = window.ValueEdgeLiveData?.getApiStatus?.() || 'OFFLINE';
+    const all = apiStatus === 'LIVE' ? getAllMatches() : [];
     const picks = [];
     all.forEach(match => {
       (match.bets || []).forEach(bet => {
+        if (bet.source !== 'ODDS_API' || !Number.isFinite(Number(bet.prob))) return;
         const value = calcSmartValue(bet);
-        if (value.value > 0) picks.push({ match, bet, ...value, reason: getReason(match, bet) });
+        if (value.value > 0) picks.push({ match, bet, ...value, reason: getReason(match) });
       });
     });
 
@@ -84,7 +59,9 @@ function buildSmartPicks(options = {}) {
     if (!section || !box) return topPicks;
 
     if (!topPicks.length) {
-      box.innerHTML = '<div class="smart-pick-empty">No positive-value picks are available right now. Check back after match data updates.</div>';
+      box.innerHTML = apiStatus === 'LIVE'
+        ? '<div class="smart-pick-empty">No live odds and verified team form are currently available for a value pick.</div>'
+        : '<div class="smart-pick-empty offline-empty">OFFLINE - Connect API key to see live picks.</div>';
       return topPicks;
     }
 
@@ -98,18 +75,19 @@ function buildSmartPicks(options = {}) {
       const probability = Number(bet.prob);
       const league = typeof getLeague === 'function' ? getLeague(match.leagueId) : null;
       const leagueName = league?.league_name || '';
-      const time = match.time || match.liveData?.kickoff || 'TBD';
-      const venue = match.venue || 'TBD';
+      const time = match.time || match.liveData?.kickoff || '';
+      const venue = match.venue || '';
+      const meta = [time, venue, leagueName].filter(Boolean).map(escapeSmartPickText).join(' · ');
 
       return `<article class="smart-pick-card" data-smart-pick="${index + 1}">
         <div class="smart-pick-top">
           <div>
             <div class="smart-pick-match">${escapeSmartPickText(match.home.name)} vs ${escapeSmartPickText(match.away.name)}</div>
-            <div class="smart-pick-meta">Time: ${escapeSmartPickText(time)} · Venue: ${escapeSmartPickText(venue)}${leagueName ? ` · ${escapeSmartPickText(leagueName)}` : ''}</div>
+            <div class="smart-pick-meta">${meta}</div>
           </div>
           <span class="smart-pick-badge ${badge.cls}">${badge.label}</span>
         </div>
-        <div class="smart-pick-selection"><span>${escapeSmartPickText(bet.market || 'Market')}</span> · ${escapeSmartPickText(bet.pick || '')}</div>
+        <div class="smart-pick-selection"><span>${escapeSmartPickText(bet.market || '')}</span> · ${escapeSmartPickText(bet.pick || '')}</div>
         <div class="smart-pick-stats">
           <div class="smart-pick-stat"><span class="smart-pick-stat-label">Odds</span><span class="smart-pick-stat-value">${odds.toFixed(2)}</span></div>
           <div class="smart-pick-stat"><span class="smart-pick-stat-label">True probability</span><span class="smart-pick-stat-value">${Math.round(probability * 100)}%</span></div>

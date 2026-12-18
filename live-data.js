@@ -1,27 +1,23 @@
 /*
  * ValueEdge live-data layer (browser only, no backend).
  *
- * Data sources (free tiers):
- *  - API-Football (free key): https://www.api-football.com/ (v3.football.api-sports.io)
- *  - The Odds API (free quota): https://the-odds-api.com/
- *  - TheSportsDB (free): https://www.thesportsdb.com/api/v1/json/3/...
- *  - localStorage cache / manual form fallback
+ * Live sources:
+ *  - API-Football fixtures, scores, forms, lineups, and injuries
+ *  - The Odds API bookmaker prices
+ *  - Empty OFFLINE result if the live source is unavailable
  *
  * Public API (window.ValueEdgeLiveData):
- *  fetchLiveData(options) -> Promise<normalized data>
- *  fetchLiveOdds(options) -> Promise<odds data or demo fallback>
- *  getCachedData(), clearCache(), getLastUpdated()
- *  setApiKey(key), getApiKey()
- *  getAutoRefresh(), setAutoRefresh(bool)
- *  getApiUsage()
- *  saveManualForm(teamName, formArray), getManualForms()
+ *  fetchLiveData(options) -> Promise<normalized data or empty OFFLINE result>
+ *  fetchLiveOdds(options) -> Promise<live odds or empty OFFLINE result>
+ *  getApiKey(), setApiKey(key), getApiStatus()
+ *  getAutoRefresh(), setAutoRefresh(bool), getApiUsage()
  */
 
 (function (global) {
   'use strict';
 
   // User: replace [YOUR_KEY] with your key from the-odds-api.com - Free plan 500 calls/month.
-  const ODDS_API_KEY = "NEW_KEY_HERE";
+  const ODDS_API_KEY = "PASTE_YOUR_ceae00c4f0090db81cebd1d05153975a";
   var API_KEY_DEFAULT = 'YOUR_API_KEY';
   var ODDS_CACHE_TTL_MS = 15 * 60 * 1000;
   var ODDS_API_SPORTS = [
@@ -34,36 +30,18 @@
     autoRefresh: 'valueedge_auto_refresh_v1',
     refreshInterval: 'valueedge_refresh_interval',
     smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
+    apiFootballHealth: 'valueedge_api_football_health_v1',
     oddsCache: 'valueedge_odds_api_cache_v1',
     oddsLastCallAt: 'valueedge_odds_api_last_call_v1',
     oddsRemaining: 'valueedge_odds_api_remaining_v1',
-    cache: 'valueedge_live_cache_v1',
-    manualForms: 'valueedge_manual_forms_v1',
     usage: 'valueedge_api_usage_v1'
   };
 
   var SOURCES = {
     API_FOOTBALL: 'API-FOOTBALL',
-    THESPORTSDB: 'THESPORTSDB',
-    CACHE: 'CACHE',
-    MANUAL: 'MANUAL',
     ODDS_API: 'ODDS_API',
-    DEMO: 'DEMO',
-    NONE: 'NONE'
+    OFFLINE: 'OFFLINE'
   };
-
-  var SPORT_DB_LEAGUES = [
-    { league: 'English Premier League', sport: 'soccer', country: 'England' },
-    { league: 'La Liga', sport: 'soccer', country: 'Spain' },
-    { league: 'Serie A', sport: 'soccer', country: 'Italy' },
-    { league: 'Bundesliga', sport: 'soccer', country: 'Germany' },
-    { league: 'Ligue 1', sport: 'soccer', country: 'France' },
-    { league: 'Champions League', sport: 'soccer', country: 'Europe' },
-    { league: 'Premiership Rugby', sport: 'rugby', country: 'England' },
-    { league: 'United Rugby Championship', sport: 'rugby', country: 'International' },
-    { league: 'Indian Premier League', sport: 'cricket', country: 'India' },
-    { league: 'Big Bash League', sport: 'cricket', country: 'Australia' }
-  ];
 
   // API-Football league IDs for the v1 focus set (PSL + EPL + UCL + common big leagues).
   var API_FOOTBALL_LEAGUES = [
@@ -108,8 +86,24 @@
   function setApiKey(key) {
     var clean = String(key || '').trim();
     if (!clean) clean = API_KEY_DEFAULT;
+    var previous = read(STORAGE.apiKey, API_KEY_DEFAULT);
     write(STORAGE.apiKey, clean);
+    if (previous !== clean) write(STORAGE.apiFootballHealth, { success: false, at: 0 });
     return getApiKey();
+  }
+
+  function recordApiFootballHealth(success) {
+    var state = { success: !!success, at: Date.now() };
+    write(STORAGE.apiFootballHealth, state);
+    return state;
+  }
+
+  function getApiStatus() {
+    var key = getApiKey();
+    if (!key || key === API_KEY_DEFAULT) return 'OFFLINE';
+    var health = read(STORAGE.apiFootballHealth, null);
+    var age = health && health.at ? Date.now() - Number(health.at) : Infinity;
+    return health && health.success && age >= 0 && age <= 15 * 60 * 1000 ? 'LIVE' : 'OFFLINE';
   }
 
   function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
@@ -153,39 +147,9 @@
     return usage;
   }
 
-  function getCachedData() { return read(STORAGE.cache, null); }
-  function saveCachedData(data) {
-    var payload = Object.assign({}, data, {
-      cachedAt: new Date().toISOString(),
-      source: data && data.source ? data.source : SOURCES.CACHE
-    });
-    write(STORAGE.cache, payload);
-    return payload;
-  }
-  function clearCache() {
-    try { if (global.localStorage) global.localStorage.removeItem(STORAGE.cache); } catch (e) {}
-  }
   function getLastUpdated() {
-    var cached = getCachedData();
-    return cached && cached.lastUpdated ? cached.lastUpdated : (cached && cached.cachedAt ? cached.cachedAt : null);
-  }
-
-  function getManualFormForTeam(teamName) {
-    var entry = getManualForms()[normalizeTeam(teamName)];
-    return entry || null;
-  }
-
-  function getManualForms() { return read(STORAGE.manualForms, {}); }
-  function saveManualForm(teamName, form) {
-    if (!teamName) return null;
-    var forms = getManualForms();
-    forms[normalizeTeam(teamName)] = {
-      team: teamName,
-      form: normalizeForm(form),
-      updatedAt: new Date().toISOString()
-    };
-    write(STORAGE.manualForms, forms);
-    return forms[normalizeTeam(teamName)];
+    var health = read(STORAGE.apiFootballHealth, null);
+    return health && health.success && health.at ? new Date(Number(health.at)).toISOString() : null;
   }
 
   // ---------------- helpers ----------------
@@ -195,46 +159,6 @@
       .replace(/fc|club|cf|sc/i, '')
       .replace(/[^a-z0-9]/g, '')
       .trim();
-  }
-
-  function parseScore(text) {
-    var m = String(text || '').match(/(\d+)\s*[-–:]\s*(\d+)/);
-    if (!m) return null;
-    return { gf: parseInt(m[1], 10), ga: parseInt(m[2], 10) };
-  }
-
-  function normalizeForm(form) {
-    if (!form) return [];
-    if (typeof form === 'string') {
-      return String(form).split(',').map(parseScore).filter(Boolean).slice(0, 5);
-    }
-    if (Array.isArray(form)) {
-      return form.map(function (item) {
-        if (typeof item === 'string') return parseScore(item);
-        if (item && typeof item === 'object') {
-          var gf = item.gf !== undefined ? item.gf : item.for;
-          var ga = item.ga !== undefined ? item.ga : item.against;
-          if (gf !== undefined && ga !== undefined) return { gf: Number(gf), ga: Number(ga) };
-        }
-        return null;
-      }).filter(Boolean).slice(0, 5);
-    }
-    return [];
-  }
-
-  function formResult(entry) {
-    if (!entry) return '?';
-    return entry.gf > entry.ga ? 'W' : (entry.gf === entry.ga ? 'D' : 'L');
-  }
-
-  function formSummary(form) {
-    var arr = normalizeForm(form);
-    return {
-      form: arr,
-      results: arr.map(formResult),
-      gfAvg: arr.length ? arr.reduce(function (s, m) { return s + m.gf; }, 0) / arr.length : null,
-      gaAvg: arr.length ? arr.reduce(function (s, m) { return s + m.ga; }, 0) / arr.length : null
-    };
   }
 
   function safeFetch(url, options) {
@@ -287,6 +211,7 @@
       leagueId: (leagueMeta && ('api-fb-' + leagueMeta.id)) || 'api-fb-league',
       sport: 'soccer',
       country: (leagueMeta && leagueMeta.country) || (fixture.league && fixture.league.country) || '',
+      venue: (fixture.fixture && fixture.fixture.venue && fixture.fixture.venue.name) || '',
       kickoff: fixture.fixture && fixture.fixture.date ? fixture.fixture.date : null,
       homeForm: [],
       awayForm: [],
@@ -294,47 +219,6 @@
       lineups: null,
       source: 'LIVE'
     };
-  }
-
-  function normalizeTheSportsDbEvent(event, leagueMeta) {
-    return {
-      id: 'tsdb-' + (event.idEvent || event.id),
-      homeName: event.strHomeTeam || 'Home',
-      awayName: event.strAwayTeam || 'Away',
-      homeLogoUrl: event.strHomeTeamBadge || event.strHomeTeamLogo || '',
-      awayLogoUrl: event.strAwayTeamBadge || event.strAwayTeamLogo || '',
-      homeScore: event.intHomeScore !== null && event.intHomeScore !== undefined ? Number(event.intHomeScore) : null,
-      awayScore: event.intAwayScore !== null && event.intAwayScore !== undefined ? Number(event.intAwayScore) : null,
-      status: event.strStatus === 'Live' || /live/i.test(event.strStatus || '') ? 'LIVE' : (/\d/.test(String(event.intHomeScore)) ? 'FINISHED' : 'UPCOMING'),
-      minute: null,
-      leagueName: leagueMeta.league || event.strLeague || 'League',
-      leagueId: 'tsdb-' + String(leagueMeta.league || event.strLeague || '').replace(/\s+/g, '-').toLowerCase(),
-      sport: leagueMeta.sport || 'soccer',
-      country: leagueMeta.country || '',
-      kickoff: event.dateEvent && event.strTime ? (event.dateEvent + 'T' + event.strTime) : event.dateEvent,
-      homeForm: [],
-      awayForm: [],
-      injuries: [],
-      lineups: null,
-      source: 'LIVE'
-    };
-  }
-
-  function attachManualForms(matches) {
-    var forms = getManualForms();
-    matches.forEach(function (m) {
-      var hf = forms[normalizeTeam(m.homeName)];
-      var af = forms[normalizeTeam(m.awayName)];
-      if (hf) {
-        m.homeForm = hf.form.slice();
-        m.formSource = 'MANUAL';
-      }
-      if (af) {
-        m.awayForm = af.form.slice();
-        m.formSource = 'MANUAL';
-      }
-    });
-    return matches;
   }
 
   // ---------------- API-Football fetch ----------------
@@ -458,54 +342,6 @@
     });
   }
 
-  // ---------------- TheSportsDB fetch (free public test key) ----------------
-  function fetchTheSportsDb(options) {
-    var leagues = options.sportsDbLeagues || SPORT_DB_LEAGUES;
-    var requests = leagues.map(function (lg) {
-      // The former public key "3" was retired by TheSportsDB; "123" is their
-      // published test key. Team records include strTeamBadge where available.
-      var teamsUrl = 'https://www.thesportsdb.com/api/v1/json/123/search_all_teams.php?l=' + encodeURIComponent(lg.league);
-      var eventsUrl = 'https://www.thesportsdb.com/api/v1/json/123/eventsseason.php?l=' + encodeURIComponent(lg.league);
-
-      return Promise.all([
-        fetchJson(teamsUrl, null, 9000).catch(function () { return { teams: null }; }),
-        fetchJson(eventsUrl, null, 9000).catch(function () { return { events: null }; })
-      ]).then(function (results) {
-        var teams = (results[0] && results[0].teams) || [];
-        var events = (results[1] && results[1].events) || [];
-
-        if (!events.length) return [];
-
-        // Attach real team badge URLs to event rows using the free team lookup.
-        var teamsByName = Object.create(null);
-        teams.forEach(function (team) {
-          if (team.strTeam) teamsByName[normalizeTeam(team.strTeam)] = team;
-        });
-        return events.slice(0, 20).map(function (event) {
-          var normalized = normalizeTheSportsDbEvent(event, lg);
-          var home = teamsByName[normalizeTeam(normalized.homeName)];
-          var away = teamsByName[normalizeTeam(normalized.awayName)];
-          if (home && home.strTeamBadge) normalized.homeLogoUrl = home.strTeamBadge;
-          if (away && away.strTeamBadge) normalized.awayLogoUrl = away.strTeamBadge;
-          return normalized;
-        });
-      }).catch(function () { return []; });
-    });
-
-    return Promise.all(requests).then(function (arrays) {
-      var matches = [].concat.apply([], arrays);
-      if (!matches.length) throw new Error('No TheSportsDB fixtures returned');
-      attachManualForms(matches);
-      return {
-        source: SOURCES.THESPORTSDB,
-        lastUpdated: new Date().toISOString(),
-        matches: matches,
-        usage: getApiUsage(),
-        note: 'TheSportsDB free public test key'
-      };
-    });
-  }
-
   // ---------------- The Odds API (free plan) ----------------
   function fetchOddsApiJson(url) {
     if (!global.fetch) return Promise.reject(new Error('fetch unavailable'));
@@ -578,14 +414,14 @@
     return isFinite(number) ? number : null;
   }
 
-  function oddsDemoFallback(reason) {
+  function oddsOfflineResult(reason) {
     return {
-      source: SOURCES.DEMO,
-      fallback: true,
+      source: SOURCES.OFFLINE,
+      offline: true,
       matches: [],
       fetchedAt: null,
       remaining: getOddsCallsRemaining(),
-      note: reason || 'The Odds API unavailable; using demo/team-form data'
+      note: reason || 'No live odds are currently available'
     };
   }
 
@@ -607,7 +443,7 @@
           remaining: cache.remaining !== undefined && cache.remaining !== null ? cache.remaining : getOddsCallsRemaining()
         }));
       }
-      return Promise.resolve(oddsDemoFallback('The Odds API is cached for 15 minutes; using demo/team-form data'));
+      return Promise.resolve(oddsOfflineResult('No recent live odds are cached; waiting for the next API request'));
     }
 
     write(oddsLastCallKey, now);
@@ -629,10 +465,10 @@
       }
       var events = Array.isArray(result.data) ? result.data : [];
       var matches = events.map(function (event) { return normalizeOddsApiEvent(event, sportConfig); });
-      if (!matches.length) return oddsDemoFallback('No Odds API events returned; using demo/team-form data');
+      if (!matches.length) return oddsOfflineResult('No live odds events were returned');
       var payload = {
         source: SOURCES.ODDS_API,
-        fallback: false,
+        offline: false,
         matches: matches,
         fetchedAt: new Date().toISOString(),
         remaining: remaining,
@@ -645,112 +481,25 @@
         remaining = error.remaining;
         write(STORAGE.oddsRemaining, remaining);
       }
-      return oddsDemoFallback(error && error.message ? error.message : 'The Odds API failed; using demo/team-form data');
+      return oddsOfflineResult(error && error.message ? error.message : 'The Odds API request failed');
     });
   }
 
-  // ---------------- public fetch ----------------
+  // ---------------- public live fetch ----------------
   function fetchLiveData(options) {
     var opts = options || {};
-
-    // Manual-only refresh: re-apply saved manual forms to cached/app fallback data
-    // without spending API calls or waiting on external services.
-    if (opts.manualOnly) {
-      var base = getCachedData();
-      var manualMatches = base && Array.isArray(base.matches) && base.matches.length
-        ? base.matches.map(function (m) { return Object.assign({}, m); })
-        : [];
-      if (opts.fallbackMatches && opts.fallbackMatches.length) {
-        manualMatches = opts.fallbackMatches.map(function (m) {
-          return {
-            id: m.id,
-            homeName: m.home && m.home.name,
-            awayName: m.away && m.away.name,
-            homeScore: null,
-            awayScore: null,
-            status: m.status || 'UPCOMING',
-            minute: null,
-            leagueName: m.league || '',
-            leagueId: m.leagueId || '',
-            sport: m.sport || '',
-            country: '',
-            homeForm: [],
-            awayForm: [],
-            injuries: [],
-            lineups: null,
-            source: 'MANUAL'
-          };
-        });
-      }
-      attachManualForms(manualMatches);
-      return Promise.resolve({
-        source: manualMatches.length ? SOURCES.MANUAL : SOURCES.NONE,
-        lastUpdated: new Date().toISOString(),
-        matches: manualMatches,
-        usage: getApiUsage(),
-        note: 'Manual form data applied'
-      });
-    }
-
     return fetchApiFootball(opts).then(function (data) {
-      saveCachedData(data);
+      recordApiFootballHealth(true);
       return data;
-    }).catch(function (apiErr) {
-      return fetchTheSportsDb(opts).then(function (data) {
-        saveCachedData(data);
-        return data;
-      }).catch(function (dbErr) {
-        var cached = getCachedData();
-        if (cached && cached.matches && cached.matches.length) {
-          var out = Object.assign({}, cached, {
-            source: SOURCES.CACHE,
-            lastUpdated: cached.lastUpdated || cached.cachedAt,
-            usage: getApiUsage(),
-            offline: true,
-            note: 'Offline fallback to last good cache'
-          });
-          attachManualForms(out.matches || []);
-          return out;
-        }
-        // Final fallback: manual-only dataset from existing app matches if provided.
-        if (opts.fallbackMatches && opts.fallbackMatches.length) {
-          var manualMatches = opts.fallbackMatches.map(function (m) {
-            return {
-              id: m.id,
-              homeName: m.home && m.home.name,
-              awayName: m.away && m.away.name,
-              homeScore: null,
-              awayScore: null,
-              status: m.status || 'UPCOMING',
-              minute: null,
-              leagueName: m.league || '',
-              leagueId: m.leagueId || '',
-              sport: m.sport || '',
-              country: '',
-              homeForm: [],
-              awayForm: [],
-              injuries: [],
-              lineups: null,
-              source: 'MANUAL'
-            };
-          });
-          attachManualForms(manualMatches);
-          return {
-            source: SOURCES.MANUAL,
-            lastUpdated: new Date().toISOString(),
-            matches: manualMatches,
-            usage: getApiUsage(),
-            note: 'Manual data only'
-          };
-        }
-        return {
-          source: SOURCES.NONE,
-          lastUpdated: null,
-          matches: [],
-          usage: getApiUsage(),
-          note: 'No live, cached or manual data available'
-        };
-      });
+    }).catch(function (error) {
+      recordApiFootballHealth(false);
+      return {
+        source: SOURCES.OFFLINE,
+        lastUpdated: null,
+        matches: [],
+        usage: getApiUsage(),
+        note: error && error.message ? error.message : 'API-Football unavailable'
+      };
     });
   }
 
@@ -760,11 +509,9 @@
     fetchLiveData: fetchLiveData,
     fetchLiveOdds: fetchLiveOdds,
     getOddsCallsRemaining: getOddsCallsRemaining,
-    getCachedData: getCachedData,
-    saveCachedData: saveCachedData,
-    clearCache: clearCache,
     getLastUpdated: getLastUpdated,
     getApiKey: getApiKey,
+    getApiStatus: getApiStatus,
     setApiKey: setApiKey,
     getAutoRefresh: getAutoRefresh,
     setAutoRefresh: setAutoRefresh,
@@ -772,12 +519,6 @@
     setRefreshInterval: setRefreshInterval,
     ensureSmartPickRefreshDefaults: ensureSmartPickRefreshDefaults,
     getApiUsage: getApiUsage,
-    saveManualForm: saveManualForm,
-    getManualForms: getManualForms,
-    normalizeTeam: normalizeTeam,
-    formSummary: formSummary
+    normalizeTeam: normalizeTeam
   };
-
-  // Manual forms can be queried directly by the model when no live form exists.
-  global.ValueEdgeLiveData.getManualFormForTeam = getManualFormForTeam;
 })(typeof window !== 'undefined' ? window : globalThis);
