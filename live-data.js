@@ -465,7 +465,7 @@
 
     // Primary endpoint (correct, date-based): today's fixtures including not-started/live/finished.
     // Use exact requested endpoint format.
-    var url = 'https://v3.football.api-sports.io/fixtures?date=' + encodeURIComponent(date) + '&status=NS-LIVE-FT';
+    var url = 'https://v3.football.api-sports.io/fixtures?date=' + encodeURIComponent(date);
     calls += 1;
 
     return fetchJson(url, { headers: headers }, 5000).then(function (json) {
