@@ -861,3 +861,5 @@
     normalizeTeam: normalizeTeam
   };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+window.refreshLiveData = function(opts){ return window.ValueEdgeLiveData.fetchLiveData(opts||{}); };
