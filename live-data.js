@@ -779,7 +779,18 @@
     return (Date.now() - ts) <= (15 * 60 * 1000);
   }
 
-  function fetchLiveData(options) {
+  function offlineResult(msg) {
+  return {
+    source: SOURCES.OFFLINE,
+    lastUpdated: new Date().toISOString(),
+    matches: [],
+    usage: getApiUsage(),
+    note: msg || 'Offline',
+    noMatchesToday: false,
+    cached: false
+  };
+}
+function fetchLiveData(options) {
     var opts = options || {};
     var now = new Date().toISOString();
     var key = getApiKey();
