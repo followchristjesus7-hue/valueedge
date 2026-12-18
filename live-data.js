@@ -17,8 +17,10 @@
   'use strict';
 
   // User: replace [YOUR_KEY] with your key from the-odds-api.com - Free plan 500 calls/month.
-  const ODDS_API_KEY = "PASTE_YOUR_ceae00c4f0090db81cebd1d05153975a";
-  var API_KEY_DEFAULT = 'YOUR_API_KEY';
+  const ODDS_API_KEY = "YOUR_ODDS_API_KEY";
+  var API_KEY_DEFAULT = ''; // no fake key; input must be empty until user saves a real one
+  var API_KEY_STORAGE = 'apiFootballKey';
+  var LEGACY_API_KEY_STORAGE = 'valueedge_api_football_key_v1';
   var ODDS_CACHE_TTL_MS = 15 * 60 * 1000;
   var ODDS_API_SPORTS = [
     { key: 'soccer_epl', sport: 'soccer' },
@@ -26,7 +28,7 @@
     { key: 'rugby_league_nrl', sport: 'rugby' }
   ];
   var STORAGE = {
-    apiKey: 'valueedge_api_football_key_v1',
+    apiKey: API_KEY_STORAGE,
     autoRefresh: 'valueedge_auto_refresh_v1',
     refreshInterval: 'valueedge_refresh_interval',
     smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
@@ -60,7 +62,12 @@
       var raw = global.localStorage && global.localStorage.getItem(key);
       return raw !== null && raw !== undefined ? JSON.parse(raw) : fallback;
     } catch (e) {
-      return fallback;
+      try {
+        var raw2 = global.localStorage && global.localStorage.getItem(key);
+        return raw2 !== null && raw2 !== undefined ? raw2 : fallback;
+      } catch (_) {
+        return fallback;
+      }
     }
   }
 
@@ -79,29 +86,61 @@
   }
 
   function getApiKey() {
-    var key = read(STORAGE.apiKey, API_KEY_DEFAULT);
-    return key && key !== API_KEY_DEFAULT ? String(key).trim() : API_KEY_DEFAULT;
+    // Primary: requested key name (raw string). Also migrate legacy JSON-stored key.
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(API_KEY_STORAGE);
+      if (raw !== null && raw !== undefined) {
+        var clean = String(raw).trim();
+        if (clean && clean !== 'YOUR_API_KEY' && clean !== 'PASTE_KEY' && clean.indexOf('••') === -1) return clean;
+      }
+    } catch (_) {}
+    try {
+      var legacy = read(LEGACY_API_KEY_STORAGE, '');
+      if (legacy && typeof legacy === 'string') {
+        var clean2 = String(legacy).trim();
+        if (clean2 && clean2 !== 'YOUR_API_KEY' && clean2 !== API_KEY_DEFAULT) {
+          try { global.localStorage.setItem(API_KEY_STORAGE, clean2); } catch (_) {}
+          return clean2;
+        }
+      }
+    } catch (_) {}
+    return API_KEY_DEFAULT;
   }
 
   function setApiKey(key) {
     var clean = String(key || '').trim();
-    if (!clean) clean = API_KEY_DEFAULT;
-    write(STORAGE.apiKey, clean);
-    if (!clean || clean === API_KEY_DEFAULT) {
+    // Remove fake/placeholder values.
+    if (clean === 'YOUR_API_KEY' || clean === 'PASTE_KEY' || clean.indexOf('••') !== -1) clean = '';
+    try {
+      if (!clean) {
+        global.localStorage && global.localStorage.removeItem(API_KEY_STORAGE);
+      } else {
+        // REQUIRED: save must use localStorage.setItem('apiFootballKey', key.trim()).
+        global.localStorage && global.localStorage.setItem(API_KEY_STORAGE, clean);
+      }
+    } catch (e) {
+      // Re-throw so caller can show real error reason.
+      throw e;
+    }
+    if (!clean) {
       write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '' });
     } else {
-      // Preserve success state? no - force revalidation on explicit save.
       var prev = read(STORAGE.apiFootballHealth, null);
-      if (!prev || prev.key !== clean) write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '', key: clean });
+      if (!prev || prev.key !== clean) {
+        write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: '', key: clean, validated: false });
+      }
     }
     return getApiKey();
   }
 
   function getApiKeyError() {
     var key = getApiKey();
-    if (!key || key === API_KEY_DEFAULT) return '';
+    if (!key) return '';
     var health = read(STORAGE.apiFootballHealth, null);
-    return health && health.invalid ? (health.message || 'Invalid key - check and try again') : '';
+    if (health && health.key === key && health.invalid) {
+      return health.message || 'Invalid key - check and try again';
+    }
+    return '';
   }
 
   function validateApiKey(key) {
@@ -111,7 +150,9 @@
       return Promise.resolve({ ok: false, offline: true, message: 'No API key' });
     }
     var headers = { 'x-apisports-key': clean };
-    return fetchJson('https://v3.football.api-sports.io/status', { headers: headers }, 8000).then(function (json) {
+    var url = 'https://v3.football.api-sports.io/status';
+
+    return fetchJson(url, { headers: headers }, 8000).then(function (json) {
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
       var account = json && json.response && (json.response.account || json.response.subscription || json.response.requests) ? json.response : null;
@@ -122,8 +163,10 @@
           if (vals.length) msg = 'Invalid key - ' + String(vals[0]);
         } else if (typeof errors === 'string' && errors.trim()) {
           msg = 'Invalid key - ' + errors.trim();
+        } else if (Array.isArray(errors) && errors.length) {
+          msg = 'Invalid key - ' + String(errors[0]);
         }
-        write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: true, message: msg, key: clean });
+        write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: true, message: msg, key: clean, validated: false });
         return { ok: false, invalid: true, message: msg };
       }
       // store usage if present
@@ -134,15 +177,39 @@
           write(STORAGE.usage, usage);
         }
       } catch (_) {}
-      write(STORAGE.apiFootballHealth, { success: true, at: Date.now(), invalid: false, message: '', key: clean });
+      write(STORAGE.apiFootballHealth, { success: true, at: Date.now(), invalid: false, message: '', key: clean, validated: true });
       return { ok: true, message: 'Connected' };
     }).catch(function (err) {
       var msg = (err && err.message) ? String(err.message) : 'Validation failed';
-      // Network/timeout etc: don't mark as invalid key unless clearly auth; keep offline.
+      console.error('[ValueEdge] API key validation failed:', err);
       var lower = msg.toLowerCase();
-      var invalid = lower.indexOf('401') >= 0 || lower.indexOf('403') >= 0 || lower.indexOf('invalid') >= 0 || lower.indexOf('token') >= 0;
-      write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: invalid, message: invalid ? 'Invalid key - check and try again' : msg, key: clean });
-      return { ok: false, invalid: invalid, message: invalid ? 'Invalid key - check and try again' : msg, network: !invalid };
+      var authInvalid = lower.indexOf('401') >= 0 || lower.indexOf('403') >= 0 || lower.indexOf('invalid key') >= 0 || lower.indexOf('token') >= 0;
+
+      // If clearly an auth error, mark invalid with exact reason.
+      if (authInvalid) {
+        var invalidMsg = 'Invalid key - check and try again';
+        write(STORAGE.apiFootballHealth, { success: false, at: Date.now(), invalid: true, message: invalidMsg, key: clean, validated: false });
+        return { ok: false, invalid: true, message: invalidMsg };
+      }
+
+      // CORS/network/opaque failure: do NOT mark a valid key as invalid.
+      // Fallback: attempt a no-cors request to confirm reachability; then trust-save the key
+      // and let the real data fetch determine live status.
+      if (typeof fetch === 'function') {
+        return fetch(url, { method: 'GET', mode: 'no-cors', headers: headers }).then(function () {
+          console.warn('[ValueEdge] /status blocked by CORS; key saved locally, will verify on live fetch.');
+          write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: 'Saved. Verifying on live fetch (CORS blocked status check).', key: clean, validated: false, corsBypass: true });
+          return { ok: true, message: 'Saved (status check blocked by CORS; will verify on live fetch)', corsBypass: true };
+        }).catch(function (corsErr) {
+          console.error('[ValueEdge] API key validation network/CORS fallback failed:', corsErr);
+          // Still do not mark invalid for CORS/network; keep key saved and let user refresh.
+          write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: 'Saved. Could not validate due to browser/network; try Refresh Now.', key: clean, validated: false, corsBypass: true });
+          return { ok: true, message: 'Saved (could not validate due to network/CORS; try Refresh Now)', corsBypass: true };
+        });
+      }
+
+      write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: msg, key: clean, validated: false });
+      return { ok: false, invalid: false, network: true, message: msg };
     });
   }
 
@@ -153,24 +220,35 @@
       at: Date.now(),
       invalid: !!(opts && opts.invalid),
       message: (opts && opts.message) || '',
-      key: getApiKey()
+      key: getApiKey(),
+      corsBypass: !!(opts && opts.corsBypass)
     };
-    // If a real fetch failed but we previously knew key was invalid, keep invalid flag/message.
-    if (!state.success && !opts && prev && prev.invalid && prev.key === getApiKey()) {
-      state.invalid = true;
-      state.message = prev.message || 'Invalid key - check and try again';
+    // Preserve invalid auth state for same key when a later fetch fails generically.
+    if (!state.success && !opts && prev && prev.key === getApiKey()) {
+      if (prev.invalid) {
+        state.invalid = true;
+        state.message = prev.message || 'Invalid key - check and try again';
+      }
+      // Preserve CORS-bypass trust (don't mark valid key invalid because of CORS/network).
+      if (prev.corsBypass && !state.invalid) {
+        state.corsBypass = true;
+        state.message = state.message || prev.message || '';
+      }
     }
-    // On success, clear invalid.
-    if (state.success) { state.invalid = false; state.message = ''; }
+    // On success, clear invalid/corsBypass uncertainty.
+    if (state.success) { state.invalid = false; state.message = ''; state.corsBypass = false; }
     write(STORAGE.apiFootballHealth, state);
     return state;
   }
 
   function getApiStatus() {
     var key = getApiKey();
-    if (!key || key === API_KEY_DEFAULT) return 'OFFLINE';
+    if (!key) return 'OFFLINE';
     var health = read(STORAGE.apiFootballHealth, null);
     if (!health || health.key !== key) return 'OFFLINE';
+    if (health.invalid) return 'OFFLINE';
+    // CORS-bypass trust save: key was saved/accepted but browser couldn't validate; treat as LIVE pending real fetch.
+    if (health.corsBypass && !health.invalid) return 'LIVE';
     var age = health && health.at ? Date.now() - Number(health.at) : Infinity;
     return health.success && !health.invalid && age >= 0 && age <= 15 * 60 * 1000 ? 'LIVE' : 'OFFLINE';
   }
