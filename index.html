@@ -1820,6 +1820,11 @@
     .api-key-error { display:none; margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(235,87,87,.1); border:1px solid rgba(235,87,87,.28); color:#ff9a9a; font-size:12px; line-height:1.5; }
     .api-key-error.show { display:block; }
     .settings-input.input-error { border-color:rgba(235,87,87,.55); box-shadow:0 0 0 3px rgba(235,87,87,.08); }
+    .api-status-line { margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.06); color:var(--text-muted); font-size:12px; line-height:1.5; min-height:40px; }
+    .api-status-line.ok { color:#9eeec2; border-color:rgba(45,214,122,.2); background:rgba(45,214,122,.07); }
+    .api-status-line.err { color:#ff9a9a; border-color:rgba(235,87,87,.28); background:rgba(235,87,87,.08); }
+    .api-status-line.busy { color:#f3d37a; border-color:rgba(242,193,78,.2); background:rgba(242,193,78,.07); }
+    #saveApiKeyBtn, #refreshLiveBtn, #refreshNowBtn { pointer-events:auto !important; }
 
     .btn-secondary { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all var(--transition); white-space: nowrap; }
     .btn-secondary:hover { background: var(--surface-3); border-color: #445161; }
@@ -2064,8 +2069,9 @@
               </svg>
             </button>
           </div>
-          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button">Save &amp; Connect</button>
+          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Save &amp; Connect</button>
         </div>
+        <div id="apiStatus" class="api-status-line" aria-live="polite">Status: Not connected</div>
         <div id="apiKeyError" class="api-key-error" role="alert" aria-live="polite"></div>
         <div class="tiny-note">Live picks appear only when the key is valid and the last fetch succeeded.</div>
       </div>
@@ -2073,9 +2079,10 @@
       <div class="settings-card">
         <div class="settings-card-title">Live data refresh</div>
         <p class="settings-card-desc">Refresh live matches from API-Football. If the API is unavailable, the app shows an offline empty state (no fake/demo data).</p>
-        <div class="settings-row" style="margin-bottom:14px;">
-          <button id="refreshLiveBtn" class="btn-secondary primary" type="button">Refresh Live Data Now</button>
+        <div class="settings-row" style="margin-bottom:8px;">
+          <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
+        <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
         <div class="toggle-line">
           <div>
             <label for="autoRefreshToggle">Auto-refresh</label>
@@ -4087,15 +4094,21 @@
       if (refreshNowLabel) refreshNowLabel.textContent = 'Refreshing...';
 
       try {
+        setRefreshStatus('Refreshing...', 'busy');
         await loadLiveData({ silent: true, force: true, sport: currentSport });
         if (getApiFootballStatus() === 'LIVE') {
           const updatedAt = formatClockTime(new Date());
+          setRefreshStatus('Last updated: ' + updatedAt, 'ok');
           showToast('Updated: Just now · ' + updatedAt);
         } else {
-          showToast('OFFLINE - Connect API key to see live picks');
+          const err = getLiveModule()?.getApiKeyError?.();
+          setRefreshStatus(err ? ('❌ ' + err) : 'OFFLINE - Connect API key to see live picks', err ? 'err' : '');
+          showToast(err ? 'Invalid key - check and try again' : 'OFFLINE - Connect API key to see live picks');
         }
       } catch (error) {
         console.error('Manual refresh failed', error);
+        const reason = (error && error.message) ? error.message : String(error);
+        setRefreshStatus(/timeout|timed out|abort/i.test(reason) ? 'API timed out - check internet' : ('❌ Refresh failed: ' + reason), 'err');
         showToast('Refresh failed. Check your API key and connection.');
       } finally {
         refreshNowInFlight = false;
@@ -4116,7 +4129,7 @@
       }
     }
 
-    refreshNowBtn?.addEventListener('click', runRefreshNow);
+    if (refreshNowBtn) { refreshNowBtn.addEventListener('click', runRefreshNow); refreshNowBtn.onclick = runRefreshNow; }
 
     function showApiKeyError(message) {
       const el = document.getElementById('apiKeyError');
@@ -4128,6 +4141,22 @@
     }
 
     function clearApiKeyError() { showApiKeyError(''); }
+
+    function setApiStatus(message, kind) {
+      const el = document.getElementById('apiStatus');
+      if (!el) return;
+      el.textContent = message || '';
+      el.className = 'api-status-line ' + (kind || '');
+      console.log('[ValueEdge][apiStatus]', message);
+    }
+
+    function setRefreshStatus(message, kind) {
+      const el = document.getElementById('refreshStatus');
+      if (!el) return;
+      el.textContent = message || '';
+      el.className = 'api-status-line ' + (kind || '');
+      console.log('[ValueEdge][refreshStatus]', message);
+    }
 
     function syncApiKeyInputFromStorage() {
       const mod = getLiveModule();
@@ -4155,21 +4184,41 @@
     });
 
     // Settings actions
-    saveApiKeyBtn?.addEventListener('click', async () => {
+    async function handleSaveAndConnectClick(sourceEvent) {
+      try { sourceEvent?.preventDefault?.(); sourceEvent?.stopPropagation?.(); } catch (_) {}
+      console.log('[ValueEdge] Save & Connect clicked');
       const mod = getLiveModule();
-      if (!mod) { showToast('Live-data module not loaded'); return; }
       const key = (apiKeyInput?.value || '').trim();
       clearApiKeyError();
+
+      // Immediate visible feedback so user always knows click worked.
+      if (saveApiKeyBtn) {
+        saveApiKeyBtn.disabled = false; // never get stuck disabled before work starts
+        saveApiKeyBtn.textContent = 'Connecting...';
+      }
+      setApiStatus('Saving...', 'busy');
+
+      if (!mod) {
+        const msg = 'Save failed: Live-data module not loaded';
+        console.error('[ValueEdge]', msg);
+        setApiStatus('❌ ' + msg, 'err');
+        showApiKeyError(msg);
+        if (saveApiKeyBtn) saveApiKeyBtn.textContent = 'Save & Connect';
+        return;
+      }
 
       // 1) Save first (must actually write before validating).
       try {
         localStorage.setItem('apiFootballKey', key.trim());
         mod.setApiKey?.(key.trim()); // keeps module state/health in sync
+        console.log('[ValueEdge] API key saved to localStorage (length):', key.trim().length);
       } catch (e) {
         console.error('[ValueEdge] Could not save API key:', e);
-        const reason = (e && e.message) ? e.message : String(e);
+        const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
+        setApiStatus('❌ Save failed: ' + reason, 'err');
         showApiKeyError('Could not save API key: ' + reason);
-        showToast('Could not save API key: ' + reason);
+        showToast('Could not save API key (see console)');
+        if (saveApiKeyBtn) saveApiKeyBtn.textContent = 'Save & Connect';
         return;
       }
 
@@ -4189,18 +4238,27 @@
         renderMatches();
         window.buildSmartPicks?.();
         window.updateBanner?.(window.smartPicksResults);
+        setApiStatus('API key cleared. OFFLINE.', 'err');
+        if (saveApiKeyBtn) saveApiKeyBtn.textContent = 'Save & Connect';
         showToast('API key cleared. App is OFFLINE.');
         return;
       }
 
-      saveApiKeyBtn.disabled = true;
-      saveApiKeyBtn.textContent = 'Connecting...';
+      if (saveApiKeyBtn) {
+        saveApiKeyBtn.disabled = true;
+        saveApiKeyBtn.textContent = 'Connecting...';
+      }
+      setApiStatus('Validating...', 'busy');
+
       try {
-        const validation = await mod.validateApiKey?.(key);
+        const validation = await mod.validateApiKey?.(key.trim());
+        console.log('[ValueEdge] Validation result:', validation);
+
         if (!validation || !validation.ok) {
-          const msg = (validation && validation.message) ? validation.message : 'Invalid key - check and try again';
+          const msg = (validation && validation.message) ? String(validation.message) : 'Invalid key - check and try again';
           console.error('[ValueEdge] API key validation error:', msg, validation);
           showApiKeyError(msg);
+          setApiStatus('❌ Invalid key: ' + msg.replace(/^Invalid key\s*-\s*/i, ''), 'err');
           clearLiveMatches();
           liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null };
           liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
@@ -4215,8 +4273,8 @@
         }
 
         // Success (or CORS-bypass trust-save): keep input filled, go LIVE immediately in UI.
+        setApiStatus(validation.corsBypass ? 'Saved. Verifying live data...' : '✅ Connected - LIVE', validation.corsBypass ? 'busy' : 'ok');
         showToast(validation.corsBypass ? 'API key saved. Verifying live data...' : 'API key saved. Connected.');
-        // Optimistically mark LIVE in header after successful validation; loadLiveData will confirm/refresh.
         if (apiFootballStatusLabel) apiFootballStatusLabel.textContent = 'LIVE';
         if (apiFootballStatusPill) { apiFootballStatusPill.classList.add('live'); apiFootballStatusPill.classList.remove('offline'); }
 
@@ -4225,35 +4283,73 @@
         updateHeaderStatusPill();
         updateLiveDataMetaUI();
 
-        if (getApiFootballStatus() !== 'LIVE') {
+        if (getApiFootballStatus() === 'LIVE') {
+          const when = liveData?.lastUpdated ? formatClockTime(new Date(liveData.lastUpdated)) : formatClockTime(new Date());
+          setApiStatus('✅ Connected - LIVE (last updated ' + when + ')', 'ok');
+        } else {
           const errMsg = mod.getApiKeyError?.();
           if (errMsg) {
             showApiKeyError(errMsg);
+            setApiStatus('❌ Invalid key: ' + errMsg.replace(/^Invalid key\s*-\s*/i, ''), 'err');
           } else if (validation.corsBypass) {
-            // Key was saved but browser couldn't validate/fetch due to CORS/network.
-            showApiKeyError('Key saved, but browser blocked API validation (CORS). If the key is correct, live fetch may still fail in-browser.');
+            setApiStatus('Key saved, but browser blocked live API (CORS). Try Refresh Now / different browser.', 'err');
+            showApiKeyError('Key saved, but browser blocked API validation/fetch (CORS). If the key is correct, live fetch may still fail in-browser.');
           } else {
+            setApiStatus('Key validated but live data fetch failed. Try Refresh Now.', 'err');
             showApiKeyError('Key validated but live data fetch failed. Try Refresh Now.');
           }
         }
       } catch (e) {
         console.error('[ValueEdge] Save & Connect failed:', e);
-        showApiKeyError('Could not validate key: ' + (e && e.message ? e.message : String(e)));
+        const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
+        const msg = /timeout|timed out|abort/i.test(reason) ? 'API timed out - check internet' : reason;
+        setApiStatus('❌ ' + msg, 'err');
+        showApiKeyError('Could not validate key: ' + msg);
         showToast('Could not validate key (see console)');
       } finally {
-        saveApiKeyBtn.disabled = false;
-        saveApiKeyBtn.textContent = 'Save & Connect';
+        if (saveApiKeyBtn) {
+          saveApiKeyBtn.disabled = false;
+          saveApiKeyBtn.textContent = 'Save & Connect';
+        }
         // Keep the saved key visible (masked) after connect attempt.
         if (apiKeyInput && !apiKeyInput.value) {
           const stored = localStorage.getItem('apiFootballKey') || '';
           if (stored) apiKeyInput.value = stored;
         }
       }
-    });
+    }
 
-    refreshLiveBtn?.addEventListener('click', async () => {
-      await loadLiveData({ showFeedback: true, force: true, sport: currentSport });
-    });
+    if (saveApiKeyBtn) {
+      saveApiKeyBtn.addEventListener('click', handleSaveAndConnectClick);
+      saveApiKeyBtn.onclick = handleSaveAndConnectClick; // fallback
+    }
+
+    async function handleRefreshLiveNowClick(sourceEvent) {
+      try { sourceEvent?.preventDefault?.(); sourceEvent?.stopPropagation?.(); } catch (_) {}
+      console.log('[ValueEdge] Refresh Live Data Now clicked');
+      setRefreshStatus('Refreshing...', 'busy');
+      if (refreshLiveBtn) { refreshLiveBtn.disabled = true; refreshLiveBtn.textContent = 'Refreshing...'; }
+      try {
+        await loadLiveData({ showFeedback: true, force: true, sport: currentSport });
+        const when = liveData?.lastUpdated ? formatClockTime(new Date(liveData.lastUpdated)) : formatClockTime(new Date());
+        if (getApiFootballStatus() === 'LIVE') {
+          setRefreshStatus('Last updated: ' + when, 'ok');
+        } else {
+          const err = getLiveModule()?.getApiKeyError?.();
+          setRefreshStatus(err ? ('❌ ' + err) : 'Last updated: ' + when + ' (OFFLINE)', err ? 'err' : '');
+        }
+      } catch (e) {
+        console.error('[ValueEdge] Refresh Live Data Now failed:', e);
+        const reason = (e && e.message) ? e.message : String(e);
+        setRefreshStatus(/timeout|timed out|abort/i.test(reason) ? 'API timed out - check internet' : ('❌ Refresh failed: ' + reason), 'err');
+      } finally {
+        if (refreshLiveBtn) { refreshLiveBtn.disabled = false; refreshLiveBtn.textContent = 'Refresh Live Data Now'; }
+      }
+    }
+    if (refreshLiveBtn) {
+      refreshLiveBtn.addEventListener('click', handleRefreshLiveNowClick);
+      refreshLiveBtn.onclick = handleRefreshLiveNowClick;
+    }
 
     function goToApiKeyInput() {
       showSettings();

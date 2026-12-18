@@ -151,8 +151,9 @@
     }
     var headers = { 'x-apisports-key': clean };
     var url = 'https://v3.football.api-sports.io/status';
+    console.log('[ValueEdge] validateApiKey() calling /status');
 
-    return fetchJson(url, { headers: headers }, 8000).then(function (json) {
+    return fetchJson(url, { headers: headers }, 10000).then(function (json) {
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
       var account = json && json.response && (json.response.account || json.response.subscription || json.response.requests) ? json.response : null;
@@ -183,6 +184,11 @@
       var msg = (err && err.message) ? String(err.message) : 'Validation failed';
       console.error('[ValueEdge] API key validation failed:', err);
       var lower = msg.toLowerCase();
+      var timedOut = err && (err.name === 'AbortError' || lower.indexOf('timeout') >= 0 || lower.indexOf('timed out') >= 0 || lower.indexOf('aborted') >= 0);
+      if (timedOut) {
+        write(STORAGE.apiFootballHealth, { success: false, at: 0, invalid: false, message: 'API timed out - check internet', key: clean, validated: false });
+        return { ok: false, invalid: false, network: true, timeout: true, message: 'API timed out - check internet' };
+      }
       var authInvalid = lower.indexOf('401') >= 0 || lower.indexOf('403') >= 0 || lower.indexOf('invalid key') >= 0 || lower.indexOf('token') >= 0;
 
       // If clearly an auth error, mark invalid with exact reason.
