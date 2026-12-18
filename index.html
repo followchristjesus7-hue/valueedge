@@ -3072,22 +3072,53 @@
       MATCHES.cricket = [];
     }
 
-    function getApiFootballStatus() {
+    // SINGLE SOURCE OF TRUTH for LIVE/OFFLINE across Home/Settings/Match Centre.
+    function getLiveStatus() {
       const mod = getLiveModule();
-      const apiStatus = mod?.getApiStatus?.();
-      if (apiStatus === 'LIVE') return 'LIVE';
-      return 'OFFLINE';
+      // Prefer module (reads localStorage apiFootballKey + lastFetchSuccess + lastFetchTime).
+      if (mod?.getLiveStatus) return mod.getLiveStatus() === 'LIVE' ? 'LIVE' : 'OFFLINE';
+
+      // Fallback local implementation (same contract) if module unavailable.
+      try {
+        const key = (localStorage.getItem('apiFootballKey') || '').trim();
+        if (!key) return 'OFFLINE';
+        const healthRaw = localStorage.getItem('valueedge_api_football_health_v1');
+        if (healthRaw) {
+          const health = JSON.parse(healthRaw);
+          if (health && health.key === key && health.invalid) return 'OFFLINE';
+          if (health && health.key === key && health.corsBypass && !health.invalid) return 'LIVE';
+        }
+        const lastFetchSuccess = localStorage.getItem('lastFetchSuccess') === 'true';
+        const lastFetchTime = Number(localStorage.getItem('lastFetchTime') || 0);
+        const age = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
+        return (lastFetchSuccess && age >= 0 && age <= 15 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
+      } catch (_) {
+        return 'OFFLINE';
+      }
+    }
+
+    function getApiFootballStatus() {
+      return getLiveStatus();
     }
 
     function updateHeaderStatusPill() {
-      const live = getApiFootballStatus() === 'LIVE';
+      const live = getLiveStatus() === 'LIVE';
       if (apiFootballStatusLabel) apiFootballStatusLabel.textContent = live ? 'LIVE' : 'OFFLINE';
       if (apiFootballStatusPill) {
         apiFootballStatusPill.classList.toggle('live', live);
         apiFootballStatusPill.classList.toggle('offline', !live);
+        apiFootballStatusPill.title = live ? 'Connected to API-Football' : 'Not connected to API-Football';
       }
       if (dataSourceNoteEl) dataSourceNoteEl.textContent = live ? 'LIVE data connected. Picks are based on live odds and team form.' : 'OFFLINE - Connect API key to see live picks.';
       if (homeStatusTextEl) homeStatusTextEl.textContent = live ? 'Live data connected. Showing real matches and odds only.' : 'Live mode only. Connect a valid API-Football key to load real matches and odds.';
+    }
+
+    function syncLiveStatusUI() {
+      // Called on load, visibilitychange, storage event, and after save/refresh.
+      updateHeaderStatusPill();
+      updateLiveDataMetaUI();
+      renderOfflineState();
+      window.updateBanner?.(window.smartPicksResults);
     }
 
     function updateOddsApiStatus(payload) {
@@ -3171,38 +3202,45 @@
     }
 
     function renderOfflineState() {
-      const isLive = getApiFootballStatus() === 'LIVE';
+      const isLive = getLiveStatus() === 'LIVE';
       const hasMatches = getAllMatches().length > 0;
       const showOffline = !isLive;
       const apiKeyError = getLiveModule()?.getApiKeyError?.() || '';
+      const noMatchesToday = !!(liveData && liveData.noMatchesToday);
+
       if (offlineStateEl) {
         offlineStateEl.hidden = !showOffline;
         offlineStateEl.classList.toggle('show', showOffline);
         const title = offlineStateEl.querySelector('.offline-state-title');
         const copy = offlineStateEl.querySelector('.offline-state-copy');
+        const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
         if (title) title.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API key to see live picks';
         if (copy) copy.textContent = apiKeyError ? (apiKeyError + '. Fix the key in Settings to load live picks.') : 'No fake matches, no fake odds, and no demo picks are shown until a valid API-Football key loads live data.';
+        if (btn) btn.style.display = '';
       }
-      // When LIVE but no matches returned, show an empty live state (no fake data).
+
+      // When LIVE but no matches returned, show "No matches today" (NOT an error).
       const showNoMatches = isLive && !hasMatches;
       if (matchSectionHead) matchSectionHead.style.display = (showOffline || showNoMatches) ? 'none' : '';
       if (matchFiltersEl) matchFiltersEl.style.display = (showOffline || showNoMatches) ? 'none' : '';
       if (matchActionPanel) matchActionPanel.style.display = (showOffline || showNoMatches) ? 'none' : '';
       if (matchListEl) matchListEl.style.display = (showOffline || showNoMatches) ? 'none' : '';
       if (liveCountBadge) liveCountBadge.style.display = (showOffline || showNoMatches) ? 'none' : '';
-      // Reuse offlineState block for LIVE-no-matches case with different copy? keep simple:
-      if (isLive && !hasMatches && offlineStateEl) {
+
+      if (showNoMatches && offlineStateEl) {
         offlineStateEl.hidden = false;
         offlineStateEl.classList.add('show');
         const title = offlineStateEl.querySelector('.offline-state-title');
         const copy = offlineStateEl.querySelector('.offline-state-copy');
-        if (title) title.textContent = 'LIVE - No matches available right now';
-        if (copy) copy.textContent = 'Your key is connected. No live matches were returned by the API right now.';
         const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
+        if (title) title.textContent = noMatchesToday ? 'No matches today' : 'LIVE - No matches available right now';
+        if (copy) copy.textContent = noMatchesToday
+          ? 'Your API key is connected and live. There are no fixtures for today.'
+          : 'Your key is connected. No live matches were returned by the API right now.';
         if (btn) btn.style.display = 'none';
       } else if (offlineStateEl) {
         const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
-        if (btn) btn.style.display = '';
+        if (btn) btn.style.display = showOffline ? '' : 'none';
       }
       updateHeaderStatusPill();
     }
@@ -4132,15 +4170,19 @@
     if (refreshNowBtn) { refreshNowBtn.addEventListener('click', runRefreshNow); refreshNowBtn.onclick = runRefreshNow; }
 
     function showApiKeyError(message) {
-      const el = document.getElementById('apiKeyError');
-      if (el) {
-        el.textContent = message || '';
-        el.classList.toggle('show', !!message);
-      }
-      apiKeyInput?.classList.toggle('input-error', !!message);
+      // Single error/status rendering: use #apiStatus only (no duplicate boxes).
+      const legacy = document.getElementById('apiKeyError');
+      if (legacy) { legacy.textContent = ''; legacy.classList.remove('show'); }
+      const msg = String(message || '').trim();
+      apiKeyInput?.classList.toggle('input-error', !!msg);
+      if (msg) setApiStatus(msg.startsWith('❌') ? msg : ('❌ ' + msg), 'err');
     }
 
-    function clearApiKeyError() { showApiKeyError(''); }
+    function clearApiKeyError() {
+      const legacy = document.getElementById('apiKeyError');
+      if (legacy) { legacy.textContent = ''; legacy.classList.remove('show'); }
+      apiKeyInput?.classList.remove('input-error');
+    }
 
     function setApiStatus(message, kind) {
       const el = document.getElementById('apiStatus');
@@ -4215,8 +4257,7 @@
       } catch (e) {
         console.error('[ValueEdge] Could not save API key:', e);
         const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
-        setApiStatus('❌ Save failed: ' + reason, 'err');
-        showApiKeyError('Could not save API key: ' + reason);
+        showApiKeyError('Save failed: ' + reason);
         showToast('Could not save API key (see console)');
         if (saveApiKeyBtn) saveApiKeyBtn.textContent = 'Save & Connect';
         return;
@@ -4257,8 +4298,7 @@
         if (!validation || !validation.ok) {
           const msg = (validation && validation.message) ? String(validation.message) : 'Invalid key - check and try again';
           console.error('[ValueEdge] API key validation error:', msg, validation);
-          showApiKeyError(msg);
-          setApiStatus('❌ Invalid key: ' + msg.replace(/^Invalid key\s*-\s*/i, ''), 'err');
+          showApiKeyError('Invalid key: ' + msg.replace(/^Invalid key\s*-\s*/i, ''));
           clearLiveMatches();
           liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null };
           liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
@@ -4272,38 +4312,36 @@
           return;
         }
 
-        // Success (or CORS-bypass trust-save): keep input filled, go LIVE immediately in UI.
+        // Success (or CORS-bypass trust-save): keep input filled.
         setApiStatus(validation.corsBypass ? 'Saved. Verifying live data...' : '✅ Connected - LIVE', validation.corsBypass ? 'busy' : 'ok');
         showToast(validation.corsBypass ? 'API key saved. Verifying live data...' : 'API key saved. Connected.');
-        if (apiFootballStatusLabel) apiFootballStatusLabel.textContent = 'LIVE';
-        if (apiFootballStatusPill) { apiFootballStatusPill.classList.add('live'); apiFootballStatusPill.classList.remove('offline'); }
 
-        await loadLiveData({ showFeedback: false, force: true, sport: currentSport });
+        // Immediately refresh live data (single source of truth updates lastFetchSuccess/lastFetchTime),
+        // then navigate Home. Home/header must show GREEN ● LIVE without manual refresh when fetch succeeds.
+        await refreshLiveData({ showFeedback: false, force: true, sport: currentSport, source: 'save-connect' });
         setupAutoRefresh();
-        updateHeaderStatusPill();
-        updateLiveDataMetaUI();
+        syncLiveStatusUI();
 
-        if (getApiFootballStatus() === 'LIVE') {
+        if (getLiveStatus() === 'LIVE') {
           const when = liveData?.lastUpdated ? formatClockTime(new Date(liveData.lastUpdated)) : formatClockTime(new Date());
           setApiStatus('✅ Connected - LIVE (last updated ' + when + ')', 'ok');
+          showHome();
+          showToast(liveData?.noMatchesToday ? 'Connected. No matches today.' : 'Connected. Live data loaded.');
         } else {
           const errMsg = mod.getApiKeyError?.();
           if (errMsg) {
-            showApiKeyError(errMsg);
-            setApiStatus('❌ Invalid key: ' + errMsg.replace(/^Invalid key\s*-\s*/i, ''), 'err');
-          } else if (validation.corsBypass) {
-            setApiStatus('Key saved, but browser blocked live API (CORS). Try Refresh Now / different browser.', 'err');
-            showApiKeyError('Key saved, but browser blocked API validation/fetch (CORS). If the key is correct, live fetch may still fail in-browser.');
+            showApiKeyError('Invalid key: ' + errMsg.replace(/^Invalid key\s*-\s*/i, ''));
           } else {
-            setApiStatus('Key validated but live data fetch failed. Try Refresh Now.', 'err');
-            showApiKeyError('Key validated but live data fetch failed. Try Refresh Now.');
+            // Don't mark key invalid because fixtures fetch failed; show exact reason.
+            const reason = (liveData && liveData.note) ? liveData.note : 'Live data fetch failed';
+            console.error('[ValueEdge] Live data fetch failed reason:', reason, liveData);
+            showApiKeyError('Live data fetch failed: ' + reason);
           }
         }
       } catch (e) {
         console.error('[ValueEdge] Save & Connect failed:', e);
         const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
         const msg = /timeout|timed out|abort/i.test(reason) ? 'API timed out - check internet' : reason;
-        setApiStatus('❌ ' + msg, 'err');
         showApiKeyError('Could not validate key: ' + msg);
         showToast('Could not validate key (see console)');
       } finally {
@@ -4432,15 +4470,33 @@
       syncFilterControls();
       syncSettingsUI();
 
+      // Sync status immediately on load from single source of truth.
+      syncLiveStatusUI();
+
       // Page-load data fetch doubles as the once-per-local-day refresh when the date changed.
-      await loadLiveData({ showFeedback: false });
-      await loadLiveOdds({ force: false, sport: currentSport });
+      await loadLiveData({ showFeedback: false, force: true, sport: currentSport });
       const startupPicks = window.buildSmartPicks?.();
       window.updateBanner?.(startupPicks);
       if (dailyRefreshDue) window.updateBanner?.(window.smartPicksResults);
       recordRefreshCompleted();
       setupAutoRefresh();
+      syncLiveStatusUI();
     }
+
+    // Single source of truth sync triggers.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        console.log('[ValueEdge] visibilitychange -> syncLiveStatusUI()');
+        syncLiveStatusUI();
+      }
+    });
+    window.addEventListener('storage', (e) => {
+      if (!e || !e.key) return;
+      if (['apiFootballKey','lastFetchSuccess','lastFetchTime','valueedge_api_football_health_v1'].includes(e.key)) {
+        console.log('[ValueEdge] storage event -> syncLiveStatusUI()', e.key);
+        syncLiveStatusUI();
+      }
+    });
 
     window.addEventListener('beforeunload', () => {
       if (autoRefreshTimer) { clearInterval(autoRefreshTimer); autoRefreshTimer = null; }

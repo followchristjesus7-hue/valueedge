@@ -33,6 +33,8 @@
     refreshInterval: 'valueedge_refresh_interval',
     smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
     apiFootballHealth: 'valueedge_api_football_health_v1',
+    lastFetchSuccess: 'lastFetchSuccess',
+    lastFetchTime: 'lastFetchTime',
     oddsCache: 'valueedge_odds_api_cache_v1',
     oddsLastCallAt: 'valueedge_odds_api_last_call_v1',
     oddsRemaining: 'valueedge_odds_api_remaining_v1',
@@ -219,6 +221,11 @@
     });
   }
 
+  function getTodayDate() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   function recordApiFootballHealth(success, opts) {
     var prev = read(STORAGE.apiFootballHealth, null) || {};
     var state = {
@@ -227,7 +234,8 @@
       invalid: !!(opts && opts.invalid),
       message: (opts && opts.message) || '',
       key: getApiKey(),
-      corsBypass: !!(opts && opts.corsBypass)
+      corsBypass: !!(opts && opts.corsBypass),
+      noMatchesToday: !!(opts && opts.noMatchesToday)
     };
     // Preserve invalid auth state for same key when a later fetch fails generically.
     if (!state.success && !opts && prev && prev.key === getApiKey()) {
@@ -239,24 +247,54 @@
       if (prev.corsBypass && !state.invalid) {
         state.corsBypass = true;
         state.message = state.message || prev.message || '';
+        state.noMatchesToday = !!prev.noMatchesToday;
       }
     }
     // On success, clear invalid/corsBypass uncertainty.
     if (state.success) { state.invalid = false; state.message = ''; state.corsBypass = false; }
+
+    // Single source-of-truth flags for all pages.
+    try {
+      global.localStorage && global.localStorage.setItem(STORAGE.lastFetchSuccess, state.success ? 'true' : 'false');
+      global.localStorage && global.localStorage.setItem(STORAGE.lastFetchTime, String(state.at || Date.now()));
+    } catch (_) {}
+
     write(STORAGE.apiFootballHealth, state);
     return state;
   }
 
   function getApiStatus() {
+    return getLiveStatus();
+  }
+
+  function getLiveStatus() {
     var key = getApiKey();
     if (!key) return 'OFFLINE';
     var health = read(STORAGE.apiFootballHealth, null);
-    if (!health || health.key !== key) return 'OFFLINE';
-    if (health.invalid) return 'OFFLINE';
-    // CORS-bypass trust save: key was saved/accepted but browser couldn't validate; treat as LIVE pending real fetch.
-    if (health.corsBypass && !health.invalid) return 'LIVE';
-    var age = health && health.at ? Date.now() - Number(health.at) : Infinity;
-    return health.success && !health.invalid && age >= 0 && age <= 15 * 60 * 1000 ? 'LIVE' : 'OFFLINE';
+    if (health && health.key === key && health.invalid) return 'OFFLINE';
+
+    // Read canonical localStorage flags (single source of truth).
+    var lastFetchSuccess = false;
+    var lastFetchTime = 0;
+    try {
+      lastFetchSuccess = global.localStorage && global.localStorage.getItem(STORAGE.lastFetchSuccess) === 'true';
+      lastFetchTime = Number(global.localStorage && global.localStorage.getItem(STORAGE.lastFetchTime) || 0);
+    } catch (_) {
+      lastFetchSuccess = !!(health && health.success);
+      lastFetchTime = Number((health && health.at) || 0);
+    }
+
+    // Fallback to health record if flags are missing.
+    if (!lastFetchTime && health && health.at) {
+      lastFetchTime = Number(health.at) || 0;
+      lastFetchSuccess = !!health.success;
+    }
+
+    // CORS-bypass trust save: key saved but browser couldn't validate status endpoint.
+    if (health && health.key === key && health.corsBypass && !health.invalid) return 'LIVE';
+
+    var age = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
+    return (lastFetchSuccess && age >= 0 && age <= 15 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
   }
 
   function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
@@ -323,18 +361,33 @@
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var opts = Object.assign({}, options || {});
     if (controller) opts.signal = controller.signal;
+    console.log('[ValueEdge] fetch:', url);
 
     return new Promise(function (resolve, reject) {
       var timer = null;
       if (controller && timeoutMs) {
-        timer = setTimeout(function () { controller.abort(); }, timeoutMs);
+        timer = setTimeout(function () {
+          try { controller.abort(); } catch (_) {}
+        }, timeoutMs);
       }
       safeFetch(url, opts).then(function (res) {
         if (timer) clearTimeout(timer);
-        if (!res.ok) return reject(new Error('HTTP ' + res.status));
+        console.log('[ValueEdge] HTTP status:', res.status, 'for', url);
+        if (!res.ok) {
+          var err = new Error('HTTP ' + res.status);
+          err.status = res.status;
+          return reject(err);
+        }
         return res.json().then(resolve).catch(reject);
       }).catch(function (err) {
         if (timer) clearTimeout(timer);
+        if (err && err.name === 'AbortError') {
+          console.error('[ValueEdge] fetch timeout:', url);
+          var timeoutErr = new Error('API timed out - check internet');
+          timeoutErr.name = 'AbortError';
+          return reject(timeoutErr);
+        }
+        console.error('[ValueEdge] fetch error:', url, err);
         reject(err);
       });
     });
@@ -379,34 +432,70 @@
     var key = getApiKey();
     if (!key || key === API_KEY_DEFAULT) return Promise.reject(new Error('No API-Football key configured'));
 
-    var season = options.season || new Date().getFullYear();
-    var leagues = options.apiFootballLeagues || API_FOOTBALL_LEAGUES;
+    options = options || {};
+    var date = options.date || getTodayDate();
+    var headers = { 'x-apisports-key': key };
     var calls = 0;
     var validKeyResponse = false;
-    var headers = { 'x-apisports-key': key };
+    var authError = null;
+    var hadNetworkError = false;
+    var lastHttpStatus = null;
 
-    // Fixtures for all focus leagues (count against free tier).
-    var fixtureRequests = leagues.map(function (lg) {
-      calls += 1;
-      var url = 'https://v3.football.api-sports.io/fixtures?league=' + lg.id + '&season=' + season;
-      return fetchJson(url, { headers: headers }, 8000).then(function (json) {
-        incrementApiUsage(1);
-        if (json && (!json.errors || Object.keys(json.errors).length === 0)) validKeyResponse = true;
-        var fixtures = (json && json.response) || [];
-        return fixtures.map(function (f) { return normalizeApiFootballFixture(f, lg); });
-      }).catch(function () { return []; });
-    });
+    // Primary endpoint (correct, date-based): today's fixtures including not-started/live/finished.
+    // Use exact requested endpoint format. Also try per-status fallback if needed.
+    var url = 'https://v3.football.api-sports.io/fixtures?date=' + encodeURIComponent(date) + '&status=NS-LIVE-FT';
+    calls += 1;
 
-    return Promise.all(fixtureRequests).then(function (arrays) {
-      var matches = [].concat.apply([], arrays);
+    return fetchJson(url, { headers: headers }, 10000).then(function (json) {
+      incrementApiUsage(1);
+      var errors = json && json.errors;
+      var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
+      if (hasErrors) {
+        var msg = '';
+        if (typeof errors === 'string') msg = errors;
+        else if (Array.isArray(errors)) msg = String(errors[0] || 'API error');
+        else if (errors && typeof errors === 'object') {
+          var vals = Object.keys(errors).map(function (k) { return errors[k]; }).filter(Boolean);
+          msg = vals.length ? String(vals[0]) : 'API error';
+        }
+        var lower = String(msg || '').toLowerCase();
+        if (lower.indexOf('key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0 || lower.indexOf('auth') >= 0) {
+          throw new Error(msg || 'Invalid key - check and try again');
+        }
+        console.error('[ValueEdge] API-Football fixtures error:', msg, json);
+        // Non-auth API error: treat as no valid data.
+        throw new Error(msg || 'Fixtures fetch failed');
+      }
+
+      validKeyResponse = true;
+      var fixtures = (json && json.response) || [];
+      console.log('[ValueEdge] fixtures count=', fixtures.length, 'date=', date);
+      var merged = fixtures.map(function (f) { return normalizeApiFootballFixture(f, f.league || null); });
+      var seen = Object.create(null);
+      var matches = [];
+      merged.forEach(function (m) {
+        var id = String(m && m.id || '');
+        if (!id || seen[id]) return;
+        seen[id] = true;
+        matches.push(m);
+      });
+
       if (!matches.length) {
-        if (!validKeyResponse) throw new Error('No valid API-Football response');
+        if (authError) throw new Error(authError);
+        if (!validKeyResponse && hadNetworkError) {
+          var err = new Error(lastHttpStatus ? ('Fixtures fetch failed (HTTP ' + lastHttpStatus + ')') : 'Fixtures fetch failed');
+          if (lastHttpStatus) err.status = lastHttpStatus;
+          throw err;
+        }
+        // Key/endpoint worked but no games today: this is NOT an error.
+        console.info('[ValueEdge] No matches today for', date);
         return {
           source: SOURCES.API_FOOTBALL,
           lastUpdated: new Date().toISOString(),
           matches: [],
           usage: getApiUsage(),
-          note: 'API-Football key accepted; no fixtures were returned'
+          note: 'No matches today',
+          noMatchesToday: true
         };
       }
 
@@ -483,13 +572,13 @@
       });
 
       return Promise.all(detailRequests).then(function () {
-        attachManualForms(matches);
         return {
           source: SOURCES.API_FOOTBALL,
           lastUpdated: new Date().toISOString(),
           matches: matches,
           usage: getApiUsage(),
-          note: calls + ' API calls attempted'
+          note: calls + ' API calls attempted',
+          noMatchesToday: false
         };
       });
     });
@@ -641,18 +730,32 @@
   // ---------------- public live fetch ----------------
   function fetchLiveData(options) {
     var opts = options || {};
-    return fetchApiFootball(opts).then(function (data) {
-      recordApiFootballHealth(true);
-      return data;
-    }).catch(function (error) {
-      recordApiFootballHealth(false);
+    var now = new Date().toISOString();
+    var key = getApiKey();
+
+    if (!key) {
+      recordApiFootballHealth(false, { message: 'No API-Football key configured' });
+      return Promise.resolve(offlineResult('No API-Football key configured'));
+    }
+
+    return fetchApiFootball(opts).then(function (apiFootballData) {
+      var noMatchesToday = !!(apiFootballData && apiFootballData.noMatchesToday);
+      recordApiFootballHealth(true, { noMatchesToday: noMatchesToday, message: noMatchesToday ? 'No matches today' : '' });
       return {
-        source: SOURCES.OFFLINE,
-        lastUpdated: null,
-        matches: [],
-        usage: getApiUsage(),
-        note: error && error.message ? error.message : 'API-Football unavailable'
+        source: SOURCES.API_FOOTBALL,
+        lastUpdated: apiFootballData && apiFootballData.lastUpdated ? apiFootballData.lastUpdated : now,
+        matches: Array.isArray(apiFootballData && apiFootballData.matches) ? apiFootballData.matches : [],
+        usage: apiFootballData && apiFootballData.usage ? apiFootballData.usage : getApiUsage(),
+        note: (apiFootballData && apiFootballData.note) || (noMatchesToday ? 'No matches today' : 'Live data from API-Football'),
+        noMatchesToday: noMatchesToday
       };
+    }).catch(function (err) {
+      console.warn('[ValueEdge] Live fetch failed; staying OFFLINE (no demo fallback)', err);
+      var msg = (err && err.message) || 'Live fetch failed';
+      var lower = String(msg).toLowerCase();
+      var invalid = lower.indexOf('invalid key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0;
+      recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
+      return offlineResult(msg);
     });
   }
 
@@ -667,6 +770,7 @@
     getApiKeyError: getApiKeyError,
     validateApiKey: validateApiKey,
     getApiStatus: getApiStatus,
+    getLiveStatus: getLiveStatus,
     setApiKey: setApiKey,
     getAutoRefresh: getAutoRefresh,
     setAutoRefresh: setAutoRefresh,
