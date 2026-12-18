@@ -2382,6 +2382,7 @@
     const FOLLOW_KEY = 'valueedge_followed_leagues_v1';
     let followedLeagues = loadFollowedLeagues();
     let liveData = null;
+    let liveOdds = null;
     let autoRefreshTimer = null;
     let countdownTimer = null;
     let nextRefreshAt = null;
@@ -3172,7 +3173,6 @@
     }
 
     function applyLiveOddsToMatches(payload) {
-let liveOdds = null;
       liveOdds = payload || null;
       if (!payload || !Array.isArray(payload.matches) || getApiFootballStatus() !== 'LIVE') return 0;
       let updated = 0;
