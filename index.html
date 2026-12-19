@@ -3020,45 +3020,102 @@
       return null;
     }
 
+    function shortTeamName(name) {
+      const s = String(name || '').trim();
+      if (!s) return 'TBD';
+      const parts = s.split(/\s+/).filter(Boolean);
+      if (parts.length === 1) return parts[0].slice(0, 3).toUpperCase();
+      return parts.slice(0, 3).map(p => p[0]).join('').toUpperCase();
+    }
+
+    function buildMatchFromLiveFixture(liveMatch) {
+      const sport = String(liveMatch?.sport || 'soccer').toLowerCase();
+      const statusRaw = String(liveMatch?.status || 'UPCOMING').toLowerCase();
+      const status = statusRaw === 'live' ? 'live' : (statusRaw === 'finished' ? 'finished' : 'upcoming');
+      const id = String(liveMatch?.id || '').trim();
+      const homeName = String(liveMatch?.homeName || 'Home');
+      const awayName = String(liveMatch?.awayName || 'Away');
+      const m = {
+        id,
+        leagueId: String(liveMatch?.leagueId || ('api-fb-' + (liveMatch?.leagueName || 'league').toLowerCase().replace(/[^a-z0-9]+/g,'-'))),
+        sport: ['soccer','rugby','cricket'].includes(sport) ? sport : 'soccer',
+        kickoff: liveMatch?.kickoff || null,
+        venue: liveMatch?.venue || liveMatch?.leagueName || '',
+        marketsNote: 'Live fixture',
+        status,
+        dataSource: String(liveMatch?.source || 'LIVE').toUpperCase(),
+        liveData: { ...(liveMatch || {}), source: String(liveMatch?.source || 'LIVE').toUpperCase() },
+        liveMinute: (liveMatch?.minute != null && liveMatch?.minute !== '') ? liveMatch.minute : null,
+        liveScore: (liveMatch?.homeScore != null && liveMatch?.awayScore != null) ? { home: liveMatch.homeScore, away: liveMatch.awayScore } : null,
+        home: { name: homeName, short: shortTeamName(homeName), sub: '', logoUrl: liveMatch?.homeLogoUrl || '' },
+        away: { name: awayName, short: shortTeamName(awayName), sub: '', logoUrl: liveMatch?.awayLogoUrl || '' },
+        bets: []
+      };
+      if (m.home.logoUrl) logoUrlCache.set(normalizeTeamName(homeName), m.home.logoUrl);
+      if (m.away.logoUrl) logoUrlCache.set(normalizeTeamName(awayName), m.away.logoUrl);
+      return m;
+    }
+
     function mergeLiveMatch(liveMatch) {
       if (!liveMatch) return 0;
+      const liveId = String(liveMatch.id || '').trim();
       const liveLeagueName = String(liveMatch.leagueName || '').toLowerCase();
       const sport = String(liveMatch.sport || '').toLowerCase();
-      let merged = 0;
       const all = getAllMatches();
-      for (const m of all) {
-        if (sport && m.sport && sport !== m.sport) continue;
-        const homeMatch = teamNamesMatch(m.home?.name, liveMatch.homeName) || teamNamesMatch(m.home?.short, liveMatch.homeName);
-        const awayMatch = teamNamesMatch(m.away?.name, liveMatch.awayName) || teamNamesMatch(m.away?.short, liveMatch.awayName);
-        if (!homeMatch || !awayMatch) continue;
-        // optional league hint check
-        if (liveLeagueName) {
-          const league = getLeague(m.leagueId);
-          const ln = String(league?.league_name || '').toLowerCase();
-          if (ln && !ln.includes(liveLeagueName) && !liveLeagueName.includes(ln)) {
-            // names may differ, but teams already matched strongly; allow
+
+      // Dedupe by fixture ID: if same ID already exists, update it.
+      let existing = liveId ? all.find(m => String(m.id) === liveId) : null;
+      if (!existing) {
+        for (const m of all) {
+          if (sport && m.sport && sport !== m.sport) continue;
+          const homeMatch = teamNamesMatch(m.home?.name, liveMatch.homeName) || teamNamesMatch(m.home?.short, liveMatch.homeName);
+          const awayMatch = teamNamesMatch(m.away?.name, liveMatch.awayName) || teamNamesMatch(m.away?.short, liveMatch.awayName);
+          if (!homeMatch || !awayMatch) continue;
+          // optional league hint check (non-blocking)
+          if (liveLeagueName) {
+            const league = getLeague(m.leagueId);
+            const ln = String(league?.league_name || '').toLowerCase();
+            if (ln && !ln.includes(liveLeagueName) && !liveLeagueName.includes(ln)) {
+              // names may differ, but teams already matched strongly; allow
+            }
           }
+          existing = m;
+          break;
         }
-        m.liveData = {
-          ...(m.liveData || {}),
+      }
+
+      if (existing) {
+        existing.liveData = {
+          ...(existing.liveData || {}),
           ...liveMatch,
           source: String(liveMatch.source || 'LIVE').toUpperCase()
         };
-        m.dataSource = String(liveMatch.source || 'LIVE').toUpperCase();
+        existing.dataSource = String(liveMatch.source || 'LIVE').toUpperCase();
         if (liveMatch.homeLogoUrl) {
-          m.home.logoUrl = liveMatch.homeLogoUrl;
-          logoUrlCache.set(normalizeTeamName(m.home.name || ''), liveMatch.homeLogoUrl);
+          existing.home = existing.home || {};
+          existing.home.logoUrl = liveMatch.homeLogoUrl;
+          logoUrlCache.set(normalizeTeamName(existing.home.name || liveMatch.homeName || ''), liveMatch.homeLogoUrl);
         }
         if (liveMatch.awayLogoUrl) {
-          m.away.logoUrl = liveMatch.awayLogoUrl;
-          logoUrlCache.set(normalizeTeamName(m.away.name || ''), liveMatch.awayLogoUrl);
+          existing.away = existing.away || {};
+          existing.away.logoUrl = liveMatch.awayLogoUrl;
+          logoUrlCache.set(normalizeTeamName(existing.away.name || liveMatch.awayName || ''), liveMatch.awayLogoUrl);
         }
-        if (liveMatch.status) m.status = String(liveMatch.status).toLowerCase() === 'live' ? 'live' : (String(liveMatch.status).toLowerCase() === 'finished' ? 'finished' : 'upcoming');
-        if (liveMatch.minute != null && liveMatch.minute !== '') m.liveMinute = liveMatch.minute;
-        if (liveMatch.homeScore != null && liveMatch.awayScore != null) m.liveScore = { home: liveMatch.homeScore, away: liveMatch.awayScore };
-        merged++;
+        if (liveMatch.status) existing.status = String(liveMatch.status).toLowerCase() === 'live' ? 'live' : (String(liveMatch.status).toLowerCase() === 'finished' ? 'finished' : 'upcoming');
+        if (liveMatch.minute != null && liveMatch.minute !== '') existing.liveMinute = liveMatch.minute;
+        if (liveMatch.homeScore != null && liveMatch.awayScore != null) existing.liveScore = { home: liveMatch.homeScore, away: liveMatch.awayScore };
+        if (!existing.kickoff && liveMatch.kickoff) existing.kickoff = liveMatch.kickoff;
+        if (!existing.venue && liveMatch.venue) existing.venue = liveMatch.venue;
+        return 1;
       }
-      return merged;
+
+      // No existing match: ADD fetched fixture (fixes empty-list drop bug). Dedupe by ID already handled above.
+      const built = buildMatchFromLiveFixture(liveMatch);
+      if (!built.id) return 0;
+      const sportKey = ['soccer','rugby','cricket'].includes(built.sport) ? built.sport : 'soccer';
+      if ((MATCHES[sportKey] || []).some(m => String(m.id) === built.id)) return 0;
+      MATCHES[sportKey].push(built);
+      return 1;
     }
 
     function applyLiveDataToMatches(payload) {
