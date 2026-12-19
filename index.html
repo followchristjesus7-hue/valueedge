@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json">
+  <link rel="manifest" href="manifest.json?v=3003">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2083,7 +2083,7 @@
           <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
         <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
-        <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 15 min cache</div>
+        <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 60 min cache</div>
         <div class="toggle-line">
           <div>
             <label for="autoRefreshToggle">Auto-refresh</label>
@@ -2236,10 +2236,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js"></script>
-  <script src="live-data.js"></script>
-  <script src="teams.js"></script>
-  <script src="smart-picks.js"></script>
+  <script src="logos.js?v=3003"></script>
+  <script src="live-data.js?v=3003"></script>
+  <script src="teams.js?v=3003"></script>
+  <script src="smart-picks.js?v=3003"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -3093,7 +3093,7 @@
         const lastFetchSuccess = localStorage.getItem('lastFetchSuccess') === 'true';
         const lastFetchTime = Number(localStorage.getItem('lastFetchTime') || 0);
         const age = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
-        return (lastFetchSuccess && age >= 0 && age <= 15 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
+        return (lastFetchSuccess && age >= 0 && age <= 60 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
       } catch (_) {
         return 'OFFLINE';
       }
@@ -4230,16 +4230,16 @@
       if (!el) return;
       try {
         const raw = localStorage.getItem('valueedge_fixtures_cache_v1');
-        if (!raw) { el.textContent = 'Last fetch: 15 min cache (no cache yet)'; return; }
+        if (!raw) { el.textContent = 'Last fetch: 60 min cache (no cache yet)'; return; }
         const cache = JSON.parse(raw);
         const ts = Date.parse(cache?.lastUpdated || cache?.fetchedAt || '');
-        if (!ts) { el.textContent = 'Last fetch: 15 min cache'; return; }
+        if (!ts) { el.textContent = 'Last fetch: 60 min cache'; return; }
         const ageMs = Math.max(0, Date.now() - ts);
         const ageMin = Math.floor(ageMs / 60000);
-        const fresh = ageMs <= 15 * 60 * 1000;
-        el.textContent = (fresh ? 'Using cache' : 'Cache stale') + ' · Last fetch: ' + (ageMin <= 0 ? 'just now' : (ageMin + ' min ago')) + ' · 15 min cache';
+        const fresh = ageMs <= 60 * 60 * 1000;
+        el.textContent = (fresh ? 'Using cache' : 'Cache stale') + ' · Last fetch: ' + (ageMin <= 0 ? 'just now' : (ageMin + ' min ago')) + ' · 60 min cache';
       } catch (_) {
-        el.textContent = 'Last fetch: 15 min cache';
+        el.textContent = 'Last fetch: 60 min cache';
       }
     }
 
@@ -4374,24 +4374,8 @@
         syncLiveStatusUI();
         showHome();
 
-        // Fetch matches AFTER in background (cached 15 min). Do not block the button.
-        // No fixtures/odds on connect itself; fixtures fetched here after LIVE status succeeds.
-        refreshLiveData({ showFeedback: false, force: false, sport: currentSport, source: 'post-connect-bg', skipOdds: true })
-          .then(() => {
-            syncLiveStatusUI();
-            updateCacheStatusUI();
-            if (getLiveStatus() === 'LIVE') {
-              const when = liveData?.lastUpdated ? formatClockTime(new Date(liveData.lastUpdated)) : formatClockTime(new Date());
-              setApiStatus(liveData?.noMatchesToday ? '✅ Connected - LIVE (no matches today)' : ('✅ Connected - LIVE (last updated ' + when + ')'), 'ok');
-            } else {
-              const errMsg = mod.getApiKeyError?.();
-              if (errMsg) showApiKeyError('Invalid key: ' + String(errMsg).replace(/^Invalid key\s*-\s*/i, ''));
-            }
-          })
-          .catch((bgErr) => {
-            console.error('[ValueEdge] Background live refresh after connect failed:', bgErr);
-            updateCacheStatusUI();
-          });
+        // Quota saver: do NOT auto-fetch fixtures/odds after connect.
+        // Connect validates /status only. User will trigger Refresh manually (1 Connect + 1 Refresh).
 
       } catch (e) {
         console.error('[ValueEdge] Save & Connect failed:', e);
@@ -4528,7 +4512,7 @@
       syncLiveStatusUI();
       updateCacheStatusUI();
 
-      // Page-load: use cache if fresh (15 min) to keep app fast. No refetch on nav.
+      // Page-load: use cache if fresh (60 min) to keep app fast. No refetch on nav.
       await loadLiveData({ showFeedback: false, force: false, sport: currentSport });
       // Lazy-load Smart Picks data only when Smart Picks tab is opened.
       if (currentView === 'smart-picks') {

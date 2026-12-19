@@ -21,7 +21,7 @@
   var API_KEY_DEFAULT = ''; // no fake key; input must be empty until user saves a real one
   var API_KEY_STORAGE = 'apiFootballKey';
   var LEGACY_API_KEY_STORAGE = 'valueedge_api_football_key_v1';
-  var ODDS_CACHE_TTL_MS = 15 * 60 * 1000;
+  var ODDS_CACHE_TTL_MS = 60 * 60 * 1000;
   var ODDS_API_SPORTS = [
     { key: 'soccer_epl', sport: 'soccer' },
     { key: 'cricket_ipl', sport: 'cricket' },
@@ -156,8 +156,8 @@
     var url = 'https://v3.football.api-sports.io/status';
     console.log('[ValueEdge] validateApiKey() calling /status');
 
-    // Fast connect check only: /status with 5s timeout.
-    return fetchJson(url, { headers: headers }, 5000).then(function (json) {
+    // Validate key via /status (20s timeout).
+    return fetchJson(url, { headers: headers }, 20000).then(function (json) {
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
       var account = json && json.response && (json.response.account || json.response.subscription || json.response.requests) ? json.response : null;
@@ -306,7 +306,7 @@
     }
 
     var age = lastFetchTime ? (Date.now() - lastFetchTime) : Infinity;
-    return (lastFetchSuccess && age >= 0 && age <= 15 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
+    return (lastFetchSuccess && age >= 0 && age <= 60 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
   }
 
   function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
@@ -468,7 +468,7 @@
     var url = 'https://v3.football.api-sports.io/fixtures?date=' + encodeURIComponent(date);
     calls += 1;
 
-    return fetchJson(url, { headers: headers }, 5000).then(function (json) {
+    return fetchJson(url, { headers: headers }, 20000).then(function (json) {
       incrementApiUsage(1);
       var errors = json && json.errors;
       var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
@@ -747,7 +747,10 @@
       }
       var events = Array.isArray(result.data) ? result.data : [];
       var matches = events.map(function (event) { return normalizeOddsApiEvent(event, sportConfig); });
-      if (!matches.length) return oddsOfflineResult('No live odds events were returned');
+      if (!matches.length) {
+        try { global.localStorage && global.localStorage.removeItem(oddsCacheKey); } catch (_) {}
+        return oddsOfflineResult('No live odds events were returned');
+      }
       var payload = {
         source: SOURCES.ODDS_API,
         offline: false,
@@ -756,6 +759,7 @@
         remaining: remaining,
         calls: 1
       };
+      // Cache only non-empty odds results.
       write(oddsCacheKey, payload);
       return payload;
     }).catch(function (error) {
@@ -763,6 +767,7 @@
         remaining = error.remaining;
         write(STORAGE.oddsRemaining, remaining);
       }
+      try { global.localStorage && global.localStorage.removeItem(oddsCacheKey); } catch (_) {}
       return oddsOfflineResult(error && error.message ? error.message : 'The Odds API request failed');
     });
   }
@@ -776,7 +781,7 @@
     if (!cache || cache.date !== date) return false;
     var ts = Date.parse(cache.lastUpdated || cache.fetchedAt || '');
     if (!ts) return false;
-    return (Date.now() - ts) <= (15 * 60 * 1000);
+    return (Date.now() - ts) <= (60 * 60 * 1000);
   }
 
   function offlineResult(msg) {
@@ -802,41 +807,50 @@ function fetchLiveData(options) {
     }
 
     var cache = getFixturesCache();
-    if (!opts.force && isFixturesCacheFresh(cache, today)) {
-      console.log('[ValueEdge] Using cached fixtures (15 min cache):', cache.lastUpdated);
-      recordApiFootballHealth(true, { noMatchesToday: !!cache.noMatchesToday, message: cache.noMatchesToday ? 'No matches today' : '' });
+    if (!opts.force && isFixturesCacheFresh(cache, today) && Array.isArray(cache.matches) && cache.matches.length > 0) {
+      console.log('[ValueEdge] Using cached fixtures (60 min cache):', cache.lastUpdated);
+      recordApiFootballHealth(true, { noMatchesToday: false, message: '' });
       return Promise.resolve({
         source: SOURCES.API_FOOTBALL,
         lastUpdated: cache.lastUpdated || now,
-        matches: Array.isArray(cache.matches) ? cache.matches : [],
+        matches: cache.matches,
         usage: getApiUsage(),
         note: cache.note || 'Cached fixtures',
-        noMatchesToday: !!cache.noMatchesToday,
+        noMatchesToday: false,
         cached: true
       });
     }
 
     return fetchApiFootball(opts).then(function (apiFootballData) {
-      var noMatchesToday = !!(apiFootballData && apiFootballData.noMatchesToday);
+      var matches = Array.isArray(apiFootballData && apiFootballData.matches) ? apiFootballData.matches : [];
+      var noMatchesToday = !!(apiFootballData && apiFootballData.noMatchesToday) || matches.length === 0;
       var payload = {
         source: SOURCES.API_FOOTBALL,
         lastUpdated: apiFootballData && apiFootballData.lastUpdated ? apiFootballData.lastUpdated : now,
-        matches: Array.isArray(apiFootballData && apiFootballData.matches) ? apiFootballData.matches : [],
+        matches: matches,
         usage: apiFootballData && apiFootballData.usage ? apiFootballData.usage : getApiUsage(),
         note: (apiFootballData && apiFootballData.note) || (noMatchesToday ? 'No matches today' : 'Live data from API-Football'),
         noMatchesToday: noMatchesToday,
         cached: false
       };
+
+      // Never cache empty or error results. Only cache when fixtures length > 0.
       try {
-        write(STORAGE.fixturesCache, {
-          date: today,
-          lastUpdated: payload.lastUpdated,
-          fetchedAt: new Date().toISOString(),
-          matches: payload.matches,
-          note: payload.note,
-          noMatchesToday: payload.noMatchesToday
-        });
-      } catch (e) { console.warn('[ValueEdge] Could not cache fixtures:', e); }
+        if (matches.length > 0) {
+          write(STORAGE.fixturesCache, {
+            date: today,
+            lastUpdated: payload.lastUpdated,
+            fetchedAt: new Date().toISOString(),
+            matches: payload.matches,
+            note: payload.note,
+            noMatchesToday: false
+          });
+        } else {
+          try { global.localStorage && global.localStorage.removeItem(STORAGE.fixturesCache); } catch (_) {}
+          console.log('[ValueEdge] Empty fixtures result - cache cleared so next Refresh retries');
+        }
+      } catch (e) { console.warn('[ValueEdge] Could not update fixtures cache:', e); }
+
       recordApiFootballHealth(true, { noMatchesToday: noMatchesToday, message: noMatchesToday ? 'No matches today' : '' });
       return payload;
     }).catch(function (err) {
@@ -844,7 +858,8 @@ function fetchLiveData(options) {
       var msg = (err && err.message) || 'Live fetch failed';
       var lower = String(msg).toLowerCase();
       var invalid = lower.indexOf('invalid key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0;
-      // On fetch failure, keep stale cache visible? No: offline means no fake/stale live claim except source-of-truth rules.
+      // Never cache empty/error results: clear cache so next Refresh retries.
+      try { global.localStorage && global.localStorage.removeItem(STORAGE.fixturesCache); } catch (_) {}
       recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
       return offlineResult(msg);
     });
