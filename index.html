@@ -4,12 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3013">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" href="icon.svg?v=3014" type="image/svg+xml">
+  <link rel="icon" href="icon-192.png?v=3014" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icon-192.png?v=3014">
+  <link rel="manifest" href="manifest.json?v=3014">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>ValueEdge — Smart Value Bets</title>
+  <title>ValueEdge</title>
   <meta name="description" content="ValueEdge finds the best value bets across soccer, rugby and cricket. Upload your odds screenshot and get instant value picks.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -121,19 +123,20 @@
     .logo-mark {
       width: 38px;
       height: 38px;
-      background: linear-gradient(135deg, #2dd67a 0%, #19a85a 100%);
+      background: #0a0d10;
       border-radius: 11px;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #062312;
       flex-shrink: 0;
-      box-shadow: 0 6px 18px rgba(45, 214, 122, 0.25);
+      box-shadow: 0 6px 18px rgba(45, 214, 122, 0.16);
+      overflow: hidden;
     }
 
-    .logo-mark svg {
-      width: 22px;
-      height: 22px;
+    .logo-mark img, .logo-mark svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
 
     .wordmark {
@@ -1853,7 +1856,20 @@
     .api-status-line.ok { color:#9eeec2; border-color:rgba(45,214,122,.2); background:rgba(45,214,122,.07); }
     .api-status-line.err { color:#ff9a9a; border-color:rgba(235,87,87,.28); background:rgba(235,87,87,.08); }
     .api-status-line.busy { color:#f3d37a; border-color:rgba(242,193,78,.2); background:rgba(242,193,78,.07); }
-    #saveApiKeyBtn, #refreshLiveBtn, #refreshNowBtn { pointer-events:auto !important; }
+    .api-status-line.warn { color:#f3d37a; border-color:rgba(242,193,78,.2); background:rgba(242,193,78,.07); }
+    #saveProvidersBtn, #addProviderBtn, #refreshLiveBtn, #refreshNowBtn { pointer-events:auto !important; }
+    .provider-card { border:1px solid rgba(255,255,255,0.08); background:#10161b; border-radius:12px; padding:12px; }
+    .provider-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    @media (max-width: 700px) { .provider-grid { grid-template-columns:1fr; } }
+    .provider-actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+    .provider-status { font-size:12px; color:var(--text-muted); margin-top:8px; line-height:1.5; }
+    .provider-status.ok { color:#91e9b3; }
+    .provider-status.err { color:#ff9b9b; }
+    .provider-status.warn { color:#f5dea0; }
+    .provider-mini { font-size:11px; color:var(--text-dim); margin-top:4px; }
+    .provider-key-wrap { position:relative; }
+    .provider-key-wrap .settings-input { padding-right:46px; }
+    .provider-key-toggle { position:absolute; right:10px; top:50%; transform:translateY(-50%); border:0; background:transparent; color:var(--text-muted); cursor:pointer; font-size:11px; }
 
     .btn-secondary { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-light); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all var(--transition); white-space: nowrap; }
     .btn-secondary:hover { background: var(--surface-3); border-color: #445161; }
@@ -1911,11 +1927,8 @@
       <header class="header">
         <div class="brand">
           <div class="logo-row">
-            <div class="logo-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M4 16.5L9 11.5L13 15.5L21 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M16 6.5H21V11.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+            <div class="logo-mark">
+              <img src="icon.svg?v=3014" alt="ValueEdge logo" width="38" height="38">
             </div>
             <div class="wordmark">Value<span>Edge</span></div>
           </div>
@@ -2141,24 +2154,16 @@
       </div>
 
       <div class="settings-card" id="apiKeySettingsCard">
-        <div class="settings-card-title">API-Football key</div>
-        <p class="settings-card-desc">Paste your API-Football key to fetch live matches and odds. The key is stored locally in this browser.</p>
-        <label class="settings-label" for="apiKeyInput">API key</label>
-        <div class="settings-row api-key-row">
-          <div class="api-key-input-wrap">
-            <input id="apiKeyInput" class="settings-input" type="password" placeholder="Paste your API-Football key here" autocomplete="off" spellcheck="false" value="">
-            <button id="toggleApiKeyVisibility" class="key-visibility-btn" type="button" aria-label="Show API key" aria-pressed="false" title="Show key">
-              <svg id="eyeIcon" viewBox="0 0 24 24" fill="none" width="18" height="18" aria-hidden="true">
-                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" stroke="currentColor" stroke-width="1.7"/>
-                <circle cx="12" cy="12" r="2.7" stroke="currentColor" stroke-width="1.7"/>
-              </svg>
-            </button>
-          </div>
-          <button id="saveApiKeyBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Save &amp; Connect</button>
+        <div class="settings-card-title">API Providers</div>
+        <p class="settings-card-desc">Add as many API providers/keys as you want. ValueEdge tries enabled providers in priority order and falls back automatically on quota/limit errors. Keys are stored locally in this browser only.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <button id="addProviderBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">+ Add API</button>
+          <button id="saveProvidersBtn" class="btn-secondary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Save Providers</button>
         </div>
-        <div id="apiStatus" class="api-status-line" aria-live="polite">Status: Not connected</div>
+        <div id="providersList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        <div id="apiStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Status: Not connected</div>
         <div id="apiKeyError" class="api-key-error" role="alert" aria-live="polite"></div>
-        <div class="tiny-note">Live picks appear only when the key is valid and the last fetch succeeded.</div>
+        <div class="tiny-note">Statuses: Not tested / Working / Limit reached / Failed. "Key works but format not supported yet" means the key validated but this app cannot normalize that provider yet.</div>
       </div>
 
       <div class="settings-card">
@@ -2385,10 +2390,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3013"></script>
-  <script src="live-data.js?v=3013"></script>
-  <script src="teams.js?v=3013"></script>
-  <script src="smart-picks.js?v=3013"></script>
+  <script src="logos.js?v=3014"></script>
+  <script src="live-data.js?v=3014"></script>
+  <script src="teams.js?v=3014"></script>
+  <script src="smart-picks.js?v=3014"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2653,8 +2658,9 @@
     const settingsBtn = document.getElementById('settingsBtn');
     const settingsScreen = document.getElementById('settingsScreen');
     const settingsBackBtn = document.getElementById('settingsBackBtn');
-    const apiKeyInput = document.getElementById('apiKeyInput');
-    const saveApiKeyBtn = document.getElementById('saveApiKeyBtn');
+    const addProviderBtn = document.getElementById('addProviderBtn');
+    const saveProvidersBtn = document.getElementById('saveProvidersBtn');
+    const providersListEl = document.getElementById('providersList');
     const refreshLiveBtn = document.getElementById('refreshLiveBtn');
     const settingsLastUpdated = document.getElementById('settingsLastUpdated');
     const autoRefreshToggle = document.getElementById('autoRefreshToggle');
@@ -4529,8 +4535,7 @@
 
     function syncSettingsUI() {
       const mod = getLiveModule();
-      // Do NOT overwrite apiKeyInput here; it is loaded from localStorage on settings open
-      // and must never be cleared by re-render/navigation/refresh cycles.
+      // Provider entries are managed in the API Providers list; do not clobber unsaved edits here.
       if (autoRefreshToggle && mod?.getAutoRefresh) {
         autoRefreshToggle.checked = !!mod.getAutoRefresh();
       }
@@ -5874,14 +5879,12 @@
       const legacy = document.getElementById('apiKeyError');
       if (legacy) { legacy.textContent = ''; legacy.classList.remove('show'); }
       const msg = String(message || '').trim();
-      apiKeyInput?.classList.toggle('input-error', !!msg);
       if (msg) setApiStatus(msg.startsWith('❌') ? msg : ('❌ ' + msg), 'err');
     }
 
     function clearApiKeyError() {
       const legacy = document.getElementById('apiKeyError');
       if (legacy) { legacy.textContent = ''; legacy.classList.remove('show'); }
-      apiKeyInput?.classList.remove('input-error');
     }
 
     function setApiStatus(message, kind) {
@@ -5918,162 +5921,232 @@
       }
     }
 
-    function syncApiKeyInputFromStorage() {
+    function providerStatusClass(status) {
+      if (status === 'working') return 'ok';
+      if (status === 'limit_reached') return 'warn';
+      if (status === 'failed' || status === 'format_not_supported') return 'err';
+      return '';
+    }
+    function providerStatusLabel(p) {
+      const s = p.status || 'not_tested';
+      if (s === 'working') return 'Working';
+      if (s === 'limit_reached') return 'Limit reached';
+      if (s === 'failed') return 'Failed';
+      if (s === 'format_not_supported') return 'Key works but format not supported yet';
+      return 'Not tested';
+    }
+    function fmtProviderTime(iso) {
+      if (!iso) return 'Never';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return 'Never';
+      return d.toLocaleString();
+    }
+    function escapeAttr(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+    function collectProvidersFromUI() {
+      const cards = Array.from(providersListEl?.querySelectorAll('[data-provider-id]') || []);
+      return cards.map((card, i) => {
+        const id = card.getAttribute('data-provider-id') || ('prov_' + i);
+        const type = card.querySelector('[data-f="type"]')?.value || 'api-football';
+        const label = card.querySelector('[data-f="label"]')?.value || '';
+        const key = card.querySelector('[data-f="key"]')?.value || '';
+        const baseUrl = card.querySelector('[data-f="baseUrl"]')?.value || '';
+        const priorityRaw = card.querySelector('[data-f="priority"]')?.value;
+        const priority = Number.isFinite(parseInt(priorityRaw,10)) ? parseInt(priorityRaw,10) : (i+1);
+        const enabled = !!card.querySelector('[data-f="enabled"]')?.checked;
+        const status = card.getAttribute('data-status') || 'not_tested';
+        const statusMessage = card.getAttribute('data-status-message') || '';
+        const lastUsedAt = card.getAttribute('data-last-used-at') || null;
+        const lastTestedAt = card.getAttribute('data-last-tested-at') || null;
+        return { id, type, label, key: String(key||'').trim(), baseUrl: String(baseUrl||'').trim(), priority, enabled, status, statusMessage, lastUsedAt: lastUsedAt === 'null' ? null : lastUsedAt, lastTestedAt: lastTestedAt === 'null' ? null : lastTestedAt };
+      });
+    }
+
+    function renderProvidersUI() {
       const mod = getLiveModule();
-      if (!apiKeyInput || !mod?.getApiKey) return;
-      const stored = mod.getApiKey() || '';
-      const hasRealKey = !!(stored && stored !== 'YOUR_API_KEY');
-      // Always load saved key from localStorage when opening settings.
-      apiKeyInput.value = hasRealKey ? stored : '';
-      const err = mod.getApiKeyError?.() || '';
+      const providers = (mod?.getProviders?.() || []);
+      if (!providersListEl) return;
+      if (!providers.length) {
+        providersListEl.innerHTML = '<div class="tiny-note">No API providers yet. Click <strong>Add API</strong> to add one. Your existing saved key will be migrated automatically if present.</div>';
+        return;
+      }
+      providersListEl.innerHTML = providers.map((p, idx) => `
+        <div class="provider-card" data-provider-id="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status || 'not_tested')}" data-status-message="${escapeAttr(p.statusMessage || '')}" data-last-used-at="${escapeAttr(p.lastUsedAt || 'null')}" data-last-tested-at="${escapeAttr(p.lastTestedAt || 'null')}">
+          <div class="provider-grid">
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Label
+              <input class="settings-input" data-f="label" value="${escapeAttr(p.label || '')}" placeholder="My API name">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Provider
+              <select class="settings-input" data-f="type">
+                <option value="api-football" ${p.type==='api-football'?'selected':''}>API-Football</option>
+                <option value="football-data" ${p.type==='football-data'?'selected':''}>Football-Data.org</option>
+                <option value="thesportsdb" ${p.type==='thesportsdb'?'selected':''}>TheSportsDB</option>
+                <option value="custom" ${p.type==='custom'?'selected':''}>Other/Custom</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">API key
+              <div class="provider-key-wrap">
+                <input class="settings-input" data-f="key" type="password" value="${escapeAttr(p.key || '')}" placeholder="Paste API key" autocomplete="off" spellcheck="false">
+                <button type="button" class="provider-key-toggle" data-action="toggle-key">Show</button>
+              </div>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Base URL
+              <input class="settings-input" data-f="baseUrl" value="${escapeAttr(p.baseUrl || '')}" placeholder="https://...">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Priority
+              <input class="settings-input" data-f="priority" type="number" min="1" step="1" value="${escapeAttr(String(p.priority ?? (idx+1)))}">
+            </label>
+            <label style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);margin-top:24px;">
+              <input data-f="enabled" class="toggle" type="checkbox" ${p.enabled !== false ? 'checked' : ''} style="margin-top:0;">
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="provider-status ${providerStatusClass(p.status)}" data-role="status">Status: ${escapeHtml(providerStatusLabel(p))}${p.statusMessage && p.statusMessage !== providerStatusLabel(p) ? ' — ' + escapeHtml(p.statusMessage) : ''}</div>
+          <div class="provider-mini" data-role="meta">Last used: ${escapeHtml(fmtProviderTime(p.lastUsedAt))}${p.lastTestedAt ? ' · Last tested: ' + escapeHtml(fmtProviderTime(p.lastTestedAt)) : ''}</div>
+          <div class="provider-actions">
+            <button type="button" class="btn-secondary" data-action="test">Test</button>
+            <button type="button" class="btn-secondary" data-action="delete" style="border-color:rgba(255,107,107,0.35);color:#ffb0b0;">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function saveProvidersFromUI(showFeedback=true) {
+      const mod = getLiveModule();
+      if (!mod?.saveProviders) return [];
+      const list = collectProvidersFromUI();
+      const saved = mod.saveProviders(list);
+      renderProvidersUI();
+      syncSettingsUI();
+      syncLiveStatusUI();
+      if (showFeedback) showToast('Providers saved');
+      return saved;
+    }
+
+    function addProviderEntry() {
+      const mod = getLiveModule();
+      if (!mod?.saveProviders) return;
+      const current = collectProvidersFromUI().length ? collectProvidersFromUI() : (mod.getProviders?.() || []);
+      const nextPriority = (current.reduce((m,p)=>Math.max(m, Number(p.priority)||0), 0) || 0) + 1;
+      current.push({
+        id: 'prov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7),
+        label: 'API-Football ' + nextPriority,
+        type: 'api-football',
+        key: '',
+        baseUrl: mod.getProviderDefaults?.().apiFootballBaseUrl || 'https://v3.football.api-sports.io',
+        priority: nextPriority,
+        enabled: true,
+        status: 'not_tested',
+        statusMessage: 'Not tested',
+        lastUsedAt: null,
+        lastTestedAt: null
+      });
+      mod.saveProviders(current);
+      renderProvidersUI();
+      showToast('Provider added');
+    }
+
+    function syncApiKeyInputFromStorage() {
+      // Backward compat no-op: old single-key input removed. Keep settings UI in sync.
+      renderProvidersUI();
+      const mod = getLiveModule();
+      const err = mod?.getApiKeyError?.() || '';
       if (err) showApiKeyError(err); else clearApiKeyError();
     }
-
-    const toggleApiKeyVisibilityBtn = document.getElementById('toggleApiKeyVisibility');
-    toggleApiKeyVisibilityBtn?.addEventListener('click', () => {
-      if (!apiKeyInput) return;
-      const show = apiKeyInput.type === 'password';
-      apiKeyInput.type = show ? 'text' : 'password';
-      toggleApiKeyVisibilityBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
-      toggleApiKeyVisibilityBtn.setAttribute('aria-label', show ? 'Hide API key' : 'Show API key');
-      toggleApiKeyVisibilityBtn.title = show ? 'Hide key' : 'Show key';
-    });
-    apiKeyInput?.addEventListener('input', () => {
-      // User is editing; clear stale invalid error until they save/connect again.
-      clearApiKeyError();
-    });
-
-    // Settings actions
-    async function handleSaveAndConnectClick(sourceEvent) {
-      try { sourceEvent?.preventDefault?.(); sourceEvent?.stopPropagation?.(); } catch (_) {}
-      console.log('[ValueEdge] Save & Connect clicked');
-      const mod = getLiveModule();
-      const key = (apiKeyInput?.value || '').trim();
-      clearApiKeyError();
-
-      // Immediate visible feedback so user always knows click worked.
-      if (saveApiKeyBtn) {
-        saveApiKeyBtn.disabled = true;
-        saveApiKeyBtn.textContent = 'Connecting...';
+    providersListEl?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const card = btn.closest('[data-provider-id]');
+      if (!card) return;
+      const action = btn.getAttribute('data-action');
+      if (action === 'toggle-key') {
+        const input = card.querySelector('[data-f="key"]');
+        if (!input) return;
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.textContent = show ? 'Hide' : 'Show';
+        return;
       }
-      setApiStatus('Saving...', 'busy');
-
-      const resetSaveBtn = () => {
-        if (saveApiKeyBtn) {
-          saveApiKeyBtn.disabled = false;
-          saveApiKeyBtn.textContent = 'Save & Connect';
-        }
-      };
-
-      // Hard timeout guard so UI never gets stuck on "Connecting...".
-      let finished = false;
-      const guard = setTimeout(() => {
-        if (finished) return;
-        finished = true;
-        console.error('[ValueEdge] Save & Connect timed out (UI guard)');
-        resetSaveBtn();
-        setApiStatus('Timed out - check internet, tap again', 'err');
-        showToast('Timed out - check internet, tap again');
-      }, 7000);
-
-      try {
-        if (!mod) {
-          const msg = 'Save failed: Live-data module not loaded';
-          console.error('[ValueEdge]', msg);
-          showApiKeyError(msg);
-          return;
-        }
-
-        // 1) Save first (must actually write before validating).
-        try {
-          localStorage.setItem('apiFootballKey', key.trim());
-          mod.setApiKey?.(key.trim()); // keeps module state/health in sync
-          console.log('[ValueEdge] API key saved to localStorage (length):', key.trim().length);
-        } catch (e) {
-          console.error('[ValueEdge] Could not save API key:', e);
-          const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
-          showApiKeyError('Save failed: ' + reason);
-          showToast('Could not save API key (see console)');
-          return;
-        }
-
-        // Keep input filled with the real key (password-masked by input type only).
-        if (apiKeyInput) apiKeyInput.value = key;
+      if (action === 'delete') {
+        const id = card.getAttribute('data-provider-id');
+        const mod = getLiveModule();
+        const remaining = collectProvidersFromUI().filter(p => p.id !== id);
+        mod?.saveProviders?.(remaining);
+        renderProvidersUI();
         syncSettingsUI();
-        updateLiveDataMetaUI();
-
-        if (!key) {
-          try { localStorage.removeItem('apiFootballKey'); } catch (_) {}
-          clearLiveMatches();
-          liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null, note: 'No API key configured' };
-          liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
-          window.smartPicksResults = [];
-          syncLiveStatusUI();
-          renderMatches();
-          window.buildSmartPicks?.();
-          window.updateBanner?.(window.smartPicksResults);
-          setApiStatus('API key cleared. OFFLINE.', 'err');
-          showToast('API key cleared. App is OFFLINE.');
-          return;
-        }
-
-        setApiStatus('Validating...', 'busy');
-
-        // FAST path: ONLY validate /status (1 call, 5s timeout). Do NOT fetch fixtures/odds here.
-        const validation = await Promise.race([
-          mod.validateApiKey?.(key.trim()),
-          new Promise((_, reject) => setTimeout(() => { const e = new Error('Timed out - check internet, tap again'); e.name = 'AbortError'; reject(e); }, 5500))
-        ]);
-        console.log('[ValueEdge] Validation result:', validation);
-
-        if (!validation || !validation.ok) {
-          const msg = (validation && validation.message) ? String(validation.message) : 'Invalid key - check and try again';
-          console.error('[ValueEdge] API key validation error:', msg, validation);
-          showApiKeyError('Invalid key: ' + msg.replace(/^Invalid key\s*-\s*/i, ''));
-          clearLiveMatches();
-          liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null, note: msg };
-          liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
-          window.smartPicksResults = [];
-          syncLiveStatusUI();
-          renderMatches();
-          window.buildSmartPicks?.();
-          window.updateBanner?.(window.smartPicksResults);
-          showToast(msg.includes('Invalid key') ? 'Invalid key - check and try again' : msg);
-          return;
-        }
-
-        // Success: show LIVE immediately after status succeeds (no fixtures fetch on connect).
-        setApiStatus('✅ Connected - LIVE', 'ok');
-        showToast(validation.corsBypass ? 'API key saved. Verifying live data...' : 'API key saved. Connected.');
-        try { localStorage.setItem('lastFetchSuccess', 'true'); localStorage.setItem('lastFetchTime', String(Date.now())); } catch (_) {}
         syncLiveStatusUI();
-        showHome();
-
-        // Quota saver: do NOT auto-fetch fixtures/odds after connect.
-        // Connect validates /status only. User will trigger Refresh manually (1 Connect + 1 Refresh).
-
-      } catch (e) {
-        console.error('[ValueEdge] Save & Connect failed:', e);
-        const reason = (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e));
-        const msg = /timeout|timed out|abort/i.test(reason) ? 'Timed out - check internet, tap again' : reason;
-        showApiKeyError(msg.includes('Invalid key') ? msg : ('Could not validate key: ' + msg));
-        showToast(msg);
-      } finally {
-        finished = true;
-        clearTimeout(guard);
-        resetSaveBtn();
-        // Keep the saved key visible (masked) after connect attempt.
-        if (apiKeyInput && !apiKeyInput.value) {
-          const stored = localStorage.getItem('apiFootballKey') || '';
-          if (stored) apiKeyInput.value = stored;
-        }
-        updateCacheStatusUI();
+        showToast('Provider deleted');
+        return;
       }
-    }
+      if (action === 'test') {
+        const mod = getLiveModule();
+        if (!mod?.testProvider) { showToast('Live-data module not loaded'); return; }
+        const saved = saveProvidersFromUI(false);
+        const id = card.getAttribute('data-provider-id');
+        const provider = (saved || []).find(p => p.id === id) || collectProvidersFromUI().find(p => p.id === id);
+        if (!provider) return;
+        btn.disabled = true; btn.textContent = 'Testing...';
+        setApiStatus(`Testing ${provider.label || provider.type}...`, 'busy');
+        try {
+          const result = await mod.testProvider(provider);
+          mod.updateProvider?.(id, {
+            status: result.status,
+            statusMessage: result.message,
+            lastTestedAt: new Date().toISOString(),
+            lastUsedAt: new Date().toISOString()
+          });
+          renderProvidersUI();
+          syncSettingsUI();
+          syncLiveStatusUI();
+          const msg = result.message || result.status;
+          const prefix = result.status === 'working' ? '✅ ' : (result.status === 'limit_reached' ? '⚠️ ' : '❌ ');
+          const kind = result.status === 'working' ? 'ok' : (result.status === 'limit_reached' ? 'warn' : 'err');
+          setApiStatus(prefix + (provider.label || 'Provider') + ': ' + msg, kind);
+          showToast(msg);
+        } catch (err) {
+          mod.updateProvider?.(id, { status: 'failed', statusMessage: (err?.message || String(err)), lastTestedAt: new Date().toISOString() });
+          renderProvidersUI();
+          setApiStatus('❌ Test failed: ' + (err?.message || String(err)), 'err');
+        } finally {
+          btn.disabled = false; btn.textContent = 'Test';
+        }
+      }
+    });
 
-    if (saveApiKeyBtn) {
-      saveApiKeyBtn.addEventListener('click', handleSaveAndConnectClick);
-    }
+    providersListEl?.addEventListener('change', (e) => {
+      const typeSel = e.target.closest('[data-f="type"]');
+      if (!typeSel) return;
+      const card = typeSel.closest('[data-provider-id]');
+      const baseInput = card?.querySelector('[data-f="baseUrl"]');
+      const mod = getLiveModule();
+      const defaults = mod?.getProviderDefaults?.() || {};
+      if (!baseInput) return;
+      if (typeSel.value === 'api-football') baseInput.value = defaults.apiFootballBaseUrl || 'https://v3.football.api-sports.io';
+      if (typeSel.value === 'football-data') baseInput.value = defaults.footballDataBaseUrl || 'https://api.football-data.org/v4';
+      if (typeSel.value === 'thesportsdb') baseInput.value = defaults.theSportsDbBaseUrl || 'https://www.thesportsdb.com/api/v1/json';
+      if (typeSel.value === 'custom' && !baseInput.value.trim()) baseInput.value = '';
+    });
+
+    addProviderBtn?.addEventListener('click', () => { addProviderEntry(); });
+    saveProvidersBtn?.addEventListener('click', () => {
+      const mod = getLiveModule();
+      const saved = saveProvidersFromUI(false);
+      if (!saved.length || !saved.some(p => p.enabled && p.key)) {
+        clearLiveMatches();
+        liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod?.getApiUsage?.() || null, note: 'No enabled API providers with keys' };
+        liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod?.getOddsCallsRemaining?.() ?? null };
+        window.smartPicksResults = [];
+        syncLiveStatusUI(); renderMatches(); window.buildSmartPicks?.(); window.updateBanner?.(window.smartPicksResults);
+        setApiStatus('Providers saved. OFFLINE (no enabled providers with keys).', 'err');
+        showToast('Providers saved');
+        return;
+      }
+      setApiStatus('Providers saved. Use Test or Refresh Live Data Now.', 'ok');
+      showToast('Providers saved');
+      syncSettingsUI();
+      syncLiveStatusUI();
+    });
+
 
     async function handleRefreshLiveNowClick(sourceEvent) {
       try { sourceEvent?.preventDefault?.(); sourceEvent?.stopPropagation?.(); } catch (_) {}
@@ -6105,8 +6178,9 @@
     function goToApiKeyInput() {
       showSettings();
       setTimeout(() => {
-        apiKeyInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        apiKeyInput?.focus({ preventScroll: true });
+        renderProvidersUI();
+        providersListEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        providersListEl?.querySelector('[data-f="key"]')?.focus({ preventScroll: true });
       }, 120);
     }
     connectApiKeyBtn?.addEventListener('click', goToApiKeyInput);
@@ -6149,21 +6223,18 @@
     // -----------------------------
     async function init() {
       getLiveModule()?.ensureSmartPickRefreshDefaults?.();
-      // Ensure no fake prefilled key; only load a real saved key.
+      // Drop any legacy placeholder key; a real saved key is auto-migrated into the first
+      // provider entry by the live-data module (getProviders()).
       try {
         const raw = localStorage.getItem('apiFootballKey') || '';
         const clean = raw.trim();
-        if (!clean || clean === 'YOUR_API_KEY' || clean === 'PASTE_KEY' || clean.includes('•')) {
-          if (raw) localStorage.removeItem('apiFootballKey');
-          if (apiKeyInput) apiKeyInput.value = '';
-        } else {
-          // keep actual key as value; password input masks visually (not fake text)
-          if (apiKeyInput) apiKeyInput.value = clean;
+        if (raw && (!clean || clean === 'YOUR_API_KEY' || clean === 'PASTE_KEY' || clean.includes('•'))) {
+          localStorage.removeItem('apiFootballKey');
         }
       } catch (e) {
-        console.error('[ValueEdge] Could not read saved API key:', e);
-        if (apiKeyInput) apiKeyInput.value = '';
+        console.error('[ValueEdge] Could not clean legacy API key:', e);
       }
+      renderProvidersUI();
       const dailyRefreshDue = hasDailyRefreshDateChanged();
       restoreLastRefreshTime();
       currentSport = 'all';
@@ -6228,8 +6299,9 @@
     });
     window.addEventListener('storage', (e) => {
       if (!e || !e.key) return;
-      if (['apiFootballKey','lastFetchSuccess','lastFetchTime','valueedge_api_football_health_v1','valueedge_fixtures_cache_v1'].includes(e.key)) {
+      if (['apiFootballKey','valueedge_api_providers','lastFetchSuccess','lastFetchTime','valueedge_api_football_health_v1','valueedge_fixtures_cache_v1'].includes(e.key)) {
         console.log('[ValueEdge] storage event -> syncLiveStatusUI()', e.key);
+        if (e.key === 'valueedge_api_providers') renderProvidersUI();
         syncLiveStatusUI();
         updateCacheStatusUI();
       }
