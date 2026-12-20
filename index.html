@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3007">
+  <link rel="manifest" href="manifest.json?v=3008">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -993,6 +993,32 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+
+    .scroll-fab-wrap{position:fixed;right:14px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:120;display:flex;flex-direction:column;gap:10px;}
+    .scroll-fab{width:44px;height:44px;border-radius:999px;border:1px solid rgba(255,255,255,0.12);background:rgba(13,18,22,0.92);color:#e8eef3;font-size:18px;font-weight:700;box-shadow:0 10px 24px rgba(0,0,0,0.35);cursor:pointer;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+    .scroll-fab:active{transform:translateY(1px) scale(0.98);}
+    .load-more-wrap{display:flex;justify-content:center;margin:10px 0 4px;}
+    .load-more-btn{border:1px solid var(--border-light);background:var(--surface);color:var(--text);padding:10px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;}
+    .slip-bar{position:fixed;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:121;background:rgba(14,19,24,0.96);border:1px solid rgba(255,255,255,0.10);border-radius:14px;padding:10px 12px;display:none;align-items:center;gap:8px;box-shadow:0 12px 30px rgba(0,0,0,0.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);}
+    .slip-bar.show{display:flex;}
+    .slip-count{font-size:12px;color:var(--text-muted);margin-right:auto;white-space:nowrap;}.slip-count strong{color:var(--text);}
+    .slip-btn{border:1px solid var(--border-light);background:var(--surface-2);color:var(--text);padding:9px 10px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;}
+    .slip-btn.primary{background:rgba(25,195,125,0.14);border-color:rgba(25,195,125,0.35);color:#8ef0c1;}
+    .slip-toggle-btn{margin-left:auto;border:1px solid rgba(255,255,255,0.10);background:rgba(255,255,255,0.03);color:var(--text-muted);padding:7px 10px;border-radius:9px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex:0 0 auto;}
+    .slip-toggle-btn.active{background:rgba(25,195,125,0.14);border-color:rgba(25,195,125,0.35);color:#8ef0c1;}
+    .match-top-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;}.match-top-row .league-line{margin-bottom:0;min-width:0;flex:1;}
+    .slip-modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:140;display:none;align-items:flex-end;justify-content:center;padding:12px;}
+    .slip-modal-overlay.show{display:flex;}
+    .slip-modal{width:min(760px,100%);max-height:min(82vh,760px);overflow:auto;background:#0f1419;border:1px solid rgba(255,255,255,0.10);border-radius:16px;padding:14px;box-shadow:0 20px 50px rgba(0,0,0,0.45);}
+    .slip-modal-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
+    .slip-modal-title{font-size:16px;font-weight:700;color:var(--text);}.slip-modal-sub{font-size:12px;color:var(--text-muted);margin-top:2px;}
+    .slip-close{border:1px solid var(--border);background:transparent;color:var(--text-muted);width:32px;height:32px;border-radius:8px;cursor:pointer;}
+    .slip-list{display:flex;flex-direction:column;gap:8px;margin:10px 0;}
+    .slip-item{border:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);border-radius:12px;padding:10px;}
+    .slip-item-title{font-size:13px;font-weight:700;color:var(--text);line-height:1.35;}.slip-item-meta{font-size:11px;color:var(--text-muted);margin-top:4px;line-height:1.45;}.slip-item-odds{font-size:12px;color:#9ee7c4;margin-top:6px;font-weight:600;}
+    .slip-summary{border-top:1px solid rgba(255,255,255,0.08);margin-top:10px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+    .slip-total{font-size:13px;color:var(--text-muted);}.slip-total strong{color:var(--text);}.slip-actions{display:flex;gap:8px;flex-wrap:wrap;}
+    @media (max-width:520px){.slip-bar{left:8px;right:8px;padding:9px 10px;}.slip-btn{padding:9px 8px;}.scroll-fab-wrap{right:10px;bottom:calc(138px + env(safe-area-inset-bottom));}}
 
     /* ===== Results screen ===== */
     .results-screen {
@@ -2236,11 +2262,40 @@
     </div>
   </div>
 
+  <div class="scroll-fab-wrap" id="scrollFabWrap" aria-label="Scroll controls">
+    <button type="button" class="scroll-fab" id="scrollTopBtn" aria-label="Jump to top" title="Top">↑</button>
+    <button type="button" class="scroll-fab" id="scrollBottomBtn" aria-label="Jump to bottom" title="Bottom">↓</button>
+  </div>
+  <div class="slip-bar" id="slipBar" aria-live="polite">
+    <div class="slip-count"><strong id="slipCount">Slip (0)</strong></div>
+    <button type="button" class="slip-btn primary" id="generateSlipBtn">Generate Slip</button>
+    <button type="button" class="slip-btn" id="clearSlipBtn">Clear</button>
+  </div>
+  <div class="slip-modal-overlay" id="slipModalOverlay" aria-hidden="true">
+    <div class="slip-modal" role="dialog" aria-modal="true" aria-label="Slip builder">
+      <div class="slip-modal-head">
+        <div>
+          <div class="slip-modal-title">Slip Builder</div>
+          <div class="slip-modal-sub" id="slipModalSub">Selected matches</div>
+        </div>
+        <button type="button" class="slip-close" id="closeSlipModalBtn" aria-label="Close">✕</button>
+      </div>
+      <div class="slip-list" id="slipList"></div>
+      <div class="slip-summary">
+        <div class="slip-total">Combined odds: <strong id="slipCombinedOdds">N/A</strong></div>
+        <div class="slip-actions">
+          <button type="button" class="slip-btn primary" id="copySlipBtn">Copy Slip</button>
+          <button type="button" class="slip-btn" id="closeSlipModalBtn2">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3007"></script>
-  <script src="live-data.js?v=3007"></script>
-  <script src="teams.js?v=3007"></script>
-  <script src="smart-picks.js?v=3007"></script>
+  <script src="logos.js?v=3008"></script>
+  <script src="live-data.js?v=3008"></script>
+  <script src="teams.js?v=3008"></script>
+  <script src="smart-picks.js?v=3008"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2393,6 +2448,10 @@
     let refreshNowCooldownTimer = null;
     const logoUrlCache = new Map();
     let lastLiveLoadError = null;
+    let renderLimit = 50;
+    const RENDER_STEP = 50;
+    const SLIP_KEY = 'valueedge_slip_v1';
+    let slipIds = loadSlipIds();
 
     // -----------------------------
     // Elements
@@ -2403,6 +2462,20 @@
     const matchSectionHead = document.getElementById('matchSectionHead');
     const matchFiltersEl = document.getElementById('matchFilters');
     const matchActionPanel = document.getElementById('matchActionPanel');
+
+    const scrollTopBtn = document.getElementById('scrollTopBtn');
+    const scrollBottomBtn = document.getElementById('scrollBottomBtn');
+    const slipBar = document.getElementById('slipBar');
+    const slipCountEl = document.getElementById('slipCount');
+    const generateSlipBtn = document.getElementById('generateSlipBtn');
+    const clearSlipBtn = document.getElementById('clearSlipBtn');
+    const slipModalOverlay = document.getElementById('slipModalOverlay');
+    const slipListEl = document.getElementById('slipList');
+    const slipModalSub = document.getElementById('slipModalSub');
+    const slipCombinedOddsEl = document.getElementById('slipCombinedOdds');
+    const copySlipBtn = document.getElementById('copySlipBtn');
+    const closeSlipModalBtn = document.getElementById('closeSlipModalBtn');
+    const closeSlipModalBtn2 = document.getElementById('closeSlipModalBtn2');
     const smartPicksSection = document.getElementById('smart-picks-section');
     const smartPicksCount = document.getElementById('smartPicksCount');
     const apiFootballStatusPill = document.getElementById('apiFootballStatusPill');
@@ -2490,6 +2563,69 @@
       if (followedLeagues.has(leagueId)) followedLeagues.delete(leagueId);
       else followedLeagues.add(leagueId);
       saveFollowedLeagues();
+    }
+
+    function loadSlipIds() {
+      try {
+        const raw = localStorage.getItem(SLIP_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(String) : []);
+      } catch (e) { return new Set(); }
+    }
+    function saveSlipIds() {
+      try { localStorage.setItem(SLIP_KEY, JSON.stringify(Array.from(slipIds))); } catch (_) {}
+    }
+    function isInSlip(matchId) { return slipIds.has(String(matchId || '')); }
+    function toggleSlip(matchId) {
+      const id = String(matchId || '');
+      if (!id) return;
+      if (slipIds.has(id)) slipIds.delete(id); else slipIds.add(id);
+      saveSlipIds();
+      updateSlipBarUI();
+    }
+    function clearSlip() {
+      slipIds = new Set();
+      saveSlipIds();
+      updateSlipBarUI();
+      renderMatches();
+    }
+    function getSlipMatches() {
+      const all = getAllMatches();
+      return Array.from(slipIds).map(id => all.find(m => String(m.id) === String(id))).filter(Boolean);
+    }
+    function formatKickoff(match) {
+      const raw = match?.kickoff || match?.liveData?.kickoff || '';
+      const ts = Date.parse(raw);
+      if (Number.isFinite(ts)) {
+        const d = new Date(ts);
+        return d.toLocaleString([], { month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit' });
+      }
+      return String(raw || match?.time || 'TBD');
+    }
+    function getModelFairOddsForMatch(match) {
+      const bets = Array.isArray(match?.bets) ? match.bets : [];
+      if (!bets.length) return null;
+      // If odds/prob are present (Smart Picks logic uses these), compute fair odds from prob.
+      const withProb = bets
+        .map(b => ({ b, prob: Number(b?.prob), odds: Number(b?.odds) }))
+        .filter(x => Number.isFinite(x.prob) && x.prob > 0 && x.prob < 1);
+      if (!withProb.length) return null;
+      withProb.sort((a,b) => (Number.isFinite(b.odds) ? b.odds : 0) - (Number.isFinite(a.odds) ? a.odds : 0) || b.prob - a.prob);
+      const pick = withProb[0];
+      const fair = 1 / pick.prob;
+      return { label: String(pick.b?.pick || pick.b?.market || 'Model pick'), fairOdds: fair, marketOdds: Number.isFinite(pick.odds) ? pick.odds : null };
+    }
+    function updateSlipBarUI() {
+      const n = slipIds.size;
+      if (slipCountEl) slipCountEl.textContent = 'Slip (' + n + ')';
+      if (slipBar) slipBar.classList.toggle('show', n > 0);
+      // keep buttons in sync when rerendering
+      document.querySelectorAll('[data-slip-toggle]').forEach(btn => {
+        const id = String(btn.getAttribute('data-slip-toggle') || '');
+        const on = slipIds.has(id);
+        btn.classList.toggle('active', on);
+        btn.textContent = on ? '✓ In Slip' : '+ Slip';
+      });
     }
 
     function getSportMatches(sport) {
@@ -3585,10 +3721,17 @@
     // -----------------------------
     // Rendering
     // -----------------------------
+    function getVisibleMatchesForRender() {
+      const list = getFilteredMatches();
+      const limit = Math.max(RENDER_STEP, Number(renderLimit) || RENDER_STEP);
+      return { list, visible: list.slice(0, limit), limit };
+    }
+    function resetRenderLimit() { renderLimit = RENDER_STEP; }
+
     function renderMatches() {
       renderOfflineState();
-      const list = getFilteredMatches();
-      matchCountEl.textContent = list.length + (list.length === 1 ? ' match' : ' matches');
+      const { list, visible } = getVisibleMatchesForRender();
+      matchCountEl.textContent = list.length + (list.length === 1 ? ' match' : ' matches') + (visible.length < list.length ? ' · showing ' + visible.length : '');
 
       // Ensure selection is visible; if not, pick first visible
       if (!list.some(m => m.id === selectedMatchId)) {
@@ -3603,10 +3746,12 @@
           </div>`;
         updateSelectedNote();
         updateFilterMeta();
+        updateDebugStatusUI({ rendered: 0 });
+        updateSlipBarUI();
         return;
       }
 
-      matchListEl.innerHTML = list.map(match => {
+      matchListEl.innerHTML = visible.map(match => {
         const league = getLeague(match.leagueId);
         const selected = match.id === selectedMatchId;
         const sourceBadge = getDataSourceBadge(match);
@@ -3671,20 +3816,21 @@
               ${injuriesCountChip}
             </div>` : '';
 
+        const inSlip = isInSlip(match.id);
         return `
           <article class="match-card ${selected ? 'selected' : ''}" data-match-id="${escapeHtml(match.id)}" role="button" tabindex="0" aria-pressed="${selected ? 'true' : 'false'}">
             <div class="match-top">
               <div class="match-meta" style="min-width:0; flex:1;">
-                <span class="league-badge" title="${escapeHtml(leagueName + (country ? ' · ' + country : ''))}">
+                <span class="league-badge" title="${escapeHtml(getMatchLeagueName(match) + ((getMatchCountry(match) || country) ? ' · ' + (getMatchCountry(match) || country) : ''))}">
                   <span class="flag" aria-hidden="true">${escapeHtml(flag)}</span>
-                  <span class="league-name-text">${escapeHtml(leagueName)}</span>
+                  <span class="league-name-text">${escapeHtml(getMatchLeagueName(match) || leagueName)}</span>
                 </span>
                 <span class="source-badge ${sourceBadge.cls}" title="Data source">${escapeHtml(sourceBadge.label)}</span>
                 ${liveScoreHtml || `<span class="match-time">
                   <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                     <path d="M12 8V12L15 15M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                   </svg>
-                  <span>${escapeHtml(match.time)}</span>
+                  <span>${escapeHtml(formatKickoff(match) || match.time || '')}</span>
                 </span>`}
               </div>
               <button class="follow-star ${followed ? 'followed' : ''}" data-follow-league="${escapeHtml(match.leagueId)}" aria-label="${followed ? 'Unfollow league' : 'Follow league'}" aria-pressed="${followed ? 'true' : 'false'}" title="${followed ? 'Unfollow league' : 'Follow league'}">
@@ -3692,6 +3838,7 @@
                   <path d="M12 3.8L14.85 9.58L21.2 10.5L16.6 14.98L17.69 21.3L12 18.31L6.31 21.3L7.4 14.98L2.8 10.5L9.15 9.58L12 3.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
                 </svg>
               </button>
+              <button type="button" class="slip-toggle-btn ${inSlip ? 'active' : ''}" data-slip-toggle="${escapeHtml(match.id)}" aria-pressed="${inSlip ? 'true' : 'false'}">${inSlip ? '✓ In Slip' : '+ Slip'}</button>
               <span class="status-pill ${statusClass}">${statusLabel}</span>
             </div>
 
@@ -3759,11 +3906,11 @@
           updateSelectedNote();
         };
         card.addEventListener('click', (e) => {
-          if (e.target.closest('[data-follow-league]')) return;
+          if (e.target.closest('[data-follow-league]') || e.target.closest('[data-slip-toggle]') || e.target.closest('#loadMoreMatchesBtn')) return;
           select();
         });
         card.addEventListener('keydown', (e) => {
-          if (e.target.closest('[data-follow-league]')) return;
+          if (e.target.closest('[data-follow-league]') || e.target.closest('[data-slip-toggle]')) return;
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             select();
@@ -3771,9 +3918,31 @@
         });
       });
 
+      const loadMoreWrapNeeded = visible.length < list.length;
+      if (loadMoreWrapNeeded) {
+        matchListEl.insertAdjacentHTML('beforeend', `<div class="load-more-wrap"><button type="button" class="load-more-btn" id="loadMoreMatchesBtn">Load More (${Math.min(RENDER_STEP, list.length - visible.length)} more)</button></div>`);
+        document.getElementById('loadMoreMatchesBtn')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); renderLimit += RENDER_STEP; renderMatches(); });
+      }
+
+      // Slip buttons
+      matchListEl.querySelectorAll('[data-slip-toggle]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          toggleSlip(btn.getAttribute('data-slip-toggle'));
+          // update button state without full rerender
+          updateSlipBarUI();
+          const on = isInSlip(btn.getAttribute('data-slip-toggle'));
+          btn.classList.toggle('active', on);
+          btn.textContent = on ? '✓ In Slip' : '+ Slip';
+        });
+        btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+      });
+
       updateSelectedNote();
       updateFilterMeta();
-      updateDebugStatusUI();
+      updateSlipBarUI();
+      updateDebugStatusUI({ rendered: visible.length });
     }
 
     function updateSelectedNote() {
@@ -4074,6 +4243,7 @@
 
       const sport = selection === 'all' ? 'all' : selection;
       currentSport = sport;
+      resetRenderLimit();
       // Reset filters that may not apply, keep search text.
       selectedLeagueId = 'all';
       selectedCountry = 'all';
@@ -4111,6 +4281,7 @@
           selectedCountry = l.country;
         }
       }
+      resetRenderLimit();
       renderCountryOptions();
       // keep league selection if still valid
       renderLeagueOptions();
@@ -4128,6 +4299,7 @@
           selectedLeagueId = 'all';
         }
       }
+      resetRenderLimit();
       renderLeagueOptions();
       leagueSelect.value = selectedLeagueId;
       renderMatches();
@@ -4135,6 +4307,7 @@
 
     matchSearch.addEventListener('input', () => {
       searchQuery = matchSearch.value;
+      resetRenderLimit();
       renderMatches();
     });
 
@@ -4143,6 +4316,7 @@
       selectedCountry = 'all';
       searchQuery = '';
       matchSearch.value = '';
+      resetRenderLimit();
       refreshFilters();
       renderMatches();
     });
@@ -4231,6 +4405,79 @@
       renderResults(match, imageDataUrl, fileName);
       showResults();
     }
+
+
+    // Scroll controls
+    scrollTopBtn?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+    scrollBottomBtn?.addEventListener('click', () => {
+      const doc = document.documentElement;
+      const bottom = Math.max(doc.scrollHeight, document.body.scrollHeight);
+      window.scrollTo({ top: bottom, behavior: 'smooth' });
+    });
+
+    // Slip builder
+    function renderSlipModal() {
+      const items = getSlipMatches();
+      if (slipModalSub) slipModalSub.textContent = items.length ? (items.length + ' selected match' + (items.length === 1 ? '' : 'es')) : 'No matches selected';
+      if (slipListEl) {
+        if (!items.length) {
+          slipListEl.innerHTML = '<div class="slip-item"><div class="slip-item-title">No matches in slip</div><div class="slip-item-meta">Tap “+ Slip” on match cards to add them.</div></div>';
+        } else {
+          slipListEl.innerHTML = items.map(m => {
+            const league = getMatchLeagueName(m);
+            const kickoff = formatKickoff(m);
+            const model = getModelFairOddsForMatch(m);
+            const oddsText = model ? (`${model.label} · Fair odds ${model.fairOdds.toFixed(2)}${model.marketOdds ? (' (mkt ' + model.marketOdds.toFixed(2) + ')') : ''}`) : 'No odds yet';
+            return `
+              <div class="slip-item">
+                <div class="slip-item-title">${escapeHtml(m?.home?.name || 'Home')} vs ${escapeHtml(m?.away?.name || 'Away')}</div>
+                <div class="slip-item-meta">${escapeHtml(league)} · ${escapeHtml(kickoff)}</div>
+                <div class="slip-item-odds">${escapeHtml(oddsText)}</div>
+              </div>`;
+          }).join('');
+        }
+      }
+      const available = items.map(getModelFairOddsForMatch).filter(Boolean).map(x => x.fairOdds).filter(n => Number.isFinite(n) && n > 1);
+      const combined = available.length ? available.reduce((a,b)=>a*b,1) : null;
+      if (slipCombinedOddsEl) slipCombinedOddsEl.textContent = combined ? (combined.toFixed(2) + (available.length < items.length ? ` (${available.length}/${items.length} legs)` : '')) : 'N/A';
+      return { items, combined, availableCount: available.length };
+    }
+    function openSlipModal() {
+      renderSlipModal();
+      slipModalOverlay?.classList.add('show');
+      slipModalOverlay?.setAttribute('aria-hidden', 'false');
+    }
+    function closeSlipModal() {
+      slipModalOverlay?.classList.remove('show');
+      slipModalOverlay?.setAttribute('aria-hidden', 'true');
+    }
+    generateSlipBtn?.addEventListener('click', openSlipModal);
+    closeSlipModalBtn?.addEventListener('click', closeSlipModal);
+    closeSlipModalBtn2?.addEventListener('click', closeSlipModal);
+    slipModalOverlay?.addEventListener('click', (e) => { if (e.target === slipModalOverlay) closeSlipModal(); });
+    clearSlipBtn?.addEventListener('click', () => { clearSlip(); showToast('Slip cleared'); });
+    copySlipBtn?.addEventListener('click', async () => {
+      const { items, combined, availableCount } = renderSlipModal();
+      if (!items.length) { showToast('No matches in slip'); return; }
+      const lines = items.map((m, i) => {
+        const league = getMatchLeagueName(m);
+        const kickoff = formatKickoff(m);
+        const model = getModelFairOddsForMatch(m);
+        const oddsText = model ? (`${model.label} | Fair odds ${model.fairOdds.toFixed(2)}`) : 'No odds yet';
+        return `${i+1}. ${m?.home?.name || 'Home'} vs ${m?.away?.name || 'Away'} | ${league} | ${kickoff} | ${oddsText}`;
+      });
+      lines.push(`Combined odds: ${combined ? combined.toFixed(2) : 'N/A'}${combined && availableCount < items.length ? ` (${availableCount}/${items.length} legs)` : ''}`);
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Slip copied');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); showToast('Slip copied'); } catch (e) { showToast('Copy failed'); }
+        ta.remove();
+      }
+    });
 
     // Back / rescan
     backBtn.addEventListener('click', showHome);
@@ -4617,6 +4864,7 @@
       updateSelectedNote();
       syncFilterControls();
       syncSettingsUI();
+      updateSlipBarUI();
 
       // Sync status immediately on load from single source of truth.
       syncLiveStatusUI();
