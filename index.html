@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3006">
+  <link rel="manifest" href="manifest.json?v=3007">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2083,7 +2083,7 @@
           <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
         <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
-        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG raw=0 mapped=0 merged=0 error=none</div>
+        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG raw=0 mapped=0 merged=0 stored=0 rendered=0 withOdds=0 error=none</div>
         <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 60 min cache</div>
         <div class="toggle-line">
           <div>
@@ -2237,10 +2237,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3006"></script>
-  <script src="live-data.js?v=3006"></script>
-  <script src="teams.js?v=3006"></script>
-  <script src="smart-picks.js?v=3006"></script>
+  <script src="logos.js?v=3007"></script>
+  <script src="live-data.js?v=3007"></script>
+  <script src="teams.js?v=3007"></script>
+  <script src="smart-picks.js?v=3007"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2497,37 +2497,54 @@
       return MATCHES[sport] || [];
     }
 
+    function getMatchLeagueName(match) {
+      const league = getLeague(match?.leagueId);
+      return league?.league_name || match?.liveData?.leagueName || match?.leagueName || 'League';
+    }
+    function getMatchCountry(match) {
+      const league = getLeague(match?.leagueId);
+      return league?.country || match?.liveData?.country || match?.country || '';
+    }
+    function getMatchKickoffTs(match) {
+      const raw = match?.kickoff || match?.liveData?.kickoff || match?.time || '';
+      const ts = Date.parse(raw);
+      if (Number.isFinite(ts)) return ts;
+      // fallback: HH:MM today
+      const m = String(raw || '').match(/^(\d{1,2}):(\d{2})/);
+      if (m) {
+        const d = new Date();
+        d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+        return d.getTime();
+      }
+      return Number.POSITIVE_INFINITY;
+    }
+
     function getFilteredMatches() {
       const q = searchQuery.trim().toLowerCase();
       let list = getSportMatches(currentSport).filter(match => {
+        // All Matches must show ALL merged matches regardless of odds/date/status.
+        // Only League/Country/Search filters may hide them.
         const league = getLeague(match.leagueId);
-        if (!league) return false;
-        if (selectedCountry !== 'all' && league.country !== selectedCountry) return false;
+        const country = getMatchCountry(match);
+        const leagueName = getMatchLeagueName(match);
+        if (selectedCountry !== 'all' && country !== selectedCountry) return false;
         if (selectedLeagueId !== 'all' && match.leagueId !== selectedLeagueId) return false;
         if (q) {
           const hay = [
-            match.home.name, match.away.name, match.venue,
-            league.league_name, league.country
+            match?.home?.name, match?.away?.name, match?.venue,
+            leagueName, country, league?.league_name || ''
           ].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
+      // Show all merged matches sorted by kickoff.
       list.sort((a, b) => {
-        const la = getLeague(a.leagueId);
-        const lb = getLeague(b.leagueId);
-        const fa = isFollowed(a.leagueId) ? 1 : 0;
-        const fb = isFollowed(b.leagueId) ? 1 : 0;
-        if (fa !== fb) return fb - fa; // followed first
-        // live first
-        const liveA = a.status === 'live' ? 1 : 0;
-        const liveB = b.status === 'live' ? 1 : 0;
-        if (liveA !== liveB) return liveB - liveA;
-        // league name then time
-        const ln = (la?.league_name || '').localeCompare(lb?.league_name || '');
-        if (ln !== 0) return ln;
-        return (a.time || '').localeCompare(b.time || '');
+        const ka = getMatchKickoffTs(a);
+        const kb = getMatchKickoffTs(b);
+        if (ka !== kb) return ka - kb;
+        return getMatchLeagueName(a).localeCompare(getMatchLeagueName(b));
       });
       return list;
     }
@@ -3305,15 +3322,22 @@
       updateHeaderStatusPill();
     }
 
+    function countMatchesWithOdds(list) {
+      return (Array.isArray(list) ? list : []).filter(m => Array.isArray(m?.bets) && m.bets.some(b => Number(b?.odds) > 1)).length;
+    }
+
     function updateDebugStatusUI(extra = {}) {
       const el = document.getElementById('debugStatus');
       if (!el) return;
       const raw = Number(extra.raw ?? liveData?.rawCount ?? 0) || 0;
       const mapped = Number(extra.mapped ?? liveData?.mappedCount ?? 0) || 0;
       const merged = Number(extra.merged ?? window.__lastMergedCount ?? 0) || 0;
+      const stored = getAllMatches().length;
+      const rendered = (typeof getFilteredMatches === 'function') ? getFilteredMatches().length : 0;
+      const withOdds = countMatchesWithOdds(getAllMatches());
       const err = (extra.error ?? liveData?.error ?? lastLiveLoadError ?? (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : '')) || 'none';
       const errText = String(err || 'none').trim() || 'none';
-      el.textContent = 'DEBUG raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' error=' + (errText === 'none' ? 'none' : errText);
+      el.textContent = 'DEBUG raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
     }
 
     function updateLiveDataMetaUI() {
@@ -3749,6 +3773,7 @@
 
       updateSelectedNote();
       updateFilterMeta();
+      updateDebugStatusUI();
     }
 
     function updateSelectedNote() {
@@ -3789,6 +3814,7 @@
         filterMetaText.textContent = 'Showing ' + visible + ' of ' + totalForSport + ' · ' + parts.join(' / ');
       }
       clearFiltersBtn.classList.toggle('visible', hasFilters);
+      updateDebugStatusUI();
     }
     function renderResults(match, imageDataUrl, fileName) {
       const league = getLeague(match.leagueId);
