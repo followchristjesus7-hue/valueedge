@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3011">
+  <link rel="manifest" href="manifest.json?v=3012">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2335,6 +2335,7 @@
         <div style="display:flex;flex-direction:column;gap:8px;min-width:240px;flex:1;">
           <div class="slip-total">Combined odds: <strong id="slipCombinedOdds">N/A</strong></div>
           <div class="tiny-note" id="slipStakeWarn" style="margin:0;color:#f5dea0;display:none;"></div>
+          <div class="tiny-note" id="slipTargetStake" style="margin:0;color:#8ef0c1;display:none;"></div>
         </div>
         <div class="slip-actions">
           <button type="button" class="slip-btn primary" id="copySlipBtn">Copy Slip</button>
@@ -2370,10 +2371,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3011"></script>
-  <script src="live-data.js?v=3011"></script>
-  <script src="teams.js?v=3011"></script>
-  <script src="smart-picks.js?v=3011"></script>
+  <script src="logos.js?v=3012"></script>
+  <script src="live-data.js?v=3012"></script>
+  <script src="teams.js?v=3012"></script>
+  <script src="smart-picks.js?v=3012"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2593,6 +2594,7 @@
     const slipPotentialPayoutEl = document.getElementById('slipPotentialPayout');
     const slipPotentialProfitEl = document.getElementById('slipPotentialProfit');
     const slipStakeWarnEl = document.getElementById('slipStakeWarn');
+    const slipTargetStakeEl = document.getElementById('slipTargetStake');
     const smartPicksSection = document.getElementById('smart-picks-section');
     const smartPicksCount = document.getElementById('smartPicksCount');
     const apiFootballStatusPill = document.getElementById('apiFootballStatusPill');
@@ -2710,6 +2712,33 @@
       const all = getAllMatches();
       return Array.from(slipIds).map(id => all.find(m => String(m.id) === String(id))).filter(Boolean);
     }
+    function slipMarketKeyForAutoBuildItem(item) {
+      const market = String(item?.market || '').toLowerCase();
+      if (market === 'ou') {
+        const m = String(item?.outcome || item?.marketLabel || '').match(/(\d+(?:\.\d+)?)/);
+        return 'ou_' + slipLineKey(m ? m[1] : '2.5');
+      }
+      if (market === '1x2' || market === 'double_chance' || market === 'btts') return market;
+      return market || 'other';
+    }
+    function setAutoBuildPickInSlip(item) {
+      const id = String(item?.matchId || '');
+      const odds = Number(item?.odds);
+      if (!id || !Number.isFinite(odds) || odds <= 1) return false;
+      slipIds.add(id);
+      slipSelections[id] = {
+        marketKey: slipMarketKeyForAutoBuildItem(item),
+        marketLabel: String(item?.marketLabel || item?.market || 'Market'),
+        outcomeLabel: String(item?.outcome || ''),
+        odds,
+        implied: Number(item?.implied) || (1 / odds),
+        source: 'autoBuild'
+      };
+      saveSlipIds();
+      saveSlipSelections();
+      return true;
+    }
+
     function formatKickoff(match) {
       const raw = match?.kickoff || match?.liveData?.kickoff || '';
       const ts = Date.parse(raw);
@@ -2723,7 +2752,14 @@
       try { const raw = localStorage.getItem(SLIP_SELECTIONS_KEY); const obj = raw ? JSON.parse(raw) : {}; return (obj && typeof obj === 'object') ? obj : {}; } catch (_) { return {}; }
     }
     function saveSlipSelections() { try { localStorage.setItem(SLIP_SELECTIONS_KEY, JSON.stringify(slipSelections || {})); } catch (_) {} }
-    function getSlipBankroll() { try { const v = parseFloat(localStorage.getItem(SLIP_BANKROLL_KEY) || ''); return Number.isFinite(v) && v >= 0 ? v : 1000; } catch (_) { return 1000; } }
+    function getSlipBankroll() {
+      try {
+        const saved = parseFloat(localStorage.getItem(SLIP_BANKROLL_KEY) || '');
+        if (Number.isFinite(saved) && saved >= 0) return saved;
+      } catch (_) {}
+      const tmBalance = Number(tmState?.balance);
+      return Number.isFinite(tmBalance) && tmBalance > 0 ? tmBalance : 1000;
+    }
     function setSlipBankroll(v) { try { localStorage.setItem(SLIP_BANKROLL_KEY, String(v)); } catch (_) {} }
     function getSlipRisk() { try { const v = localStorage.getItem(SLIP_RISK_KEY) || 'balanced'; return ['safe','balanced','aggressive'].includes(v) ? v : 'balanced'; } catch (_) { return 'balanced'; } }
     function setSlipRisk(v) { try { localStorage.setItem(SLIP_RISK_KEY, v); } catch (_) {} }
@@ -2734,6 +2770,7 @@
       return m ? m[1] : s;
     }
     function slipOddsCacheKey(fixtureId) { return 'valueedge_odds_cache_' + String(fixtureId); }
+    function predictionCacheKey(fixtureId) { return 'valueedge_pred_cache_' + String(fixtureId); }
     function readCachedSlipOdds(fixtureId) {
       try { const raw = localStorage.getItem(slipOddsCacheKey(fixtureId)); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
     }
@@ -2747,16 +2784,107 @@
       return Number.isFinite(ts) ? ts <= Date.now() : false;
     }
 
+    function slipLineKey(line) { return String(Number(line)).replace('.', '_'); }
+    function slipMarketSort(a, b) {
+      const ao = String(a?.key || '').startsWith('ou_');
+      const bo = String(b?.key || '').startsWith('ou_');
+      if (ao !== bo) return ao ? -1 : 1;
+      if (ao && bo) {
+        const al = parseFloat(String(a.key).replace('ou_', '').replace('_', '.'));
+        const bl = parseFloat(String(b.key).replace('ou_', '').replace('_', '.'));
+        return (Number.isFinite(al) ? al : 99) - (Number.isFinite(bl) ? bl : 99);
+      }
+      return String(a?.label || '').localeCompare(String(b?.label || ''));
+    }
+    function slipMarketsFromAutoBuildMarkets(rawMarkets) {
+      if (!Array.isArray(rawMarkets)) return [];
+      const groups = new Map();
+      rawMarkets.forEach(item => {
+        const odds = Number(item?.odds);
+        const outcome = String(item?.outcome || item?.label || '').trim();
+        if (!outcome || !Number.isFinite(odds) || odds <= 1) return;
+        let key = String(item?.market || 'other');
+        let label = String(item?.marketLabel || item?.market || 'Market');
+        if (key === 'ou') {
+          const m = outcome.match(/^(Over|Under)\s+(\d+(?:\.\d+)?)$/i);
+          if (!m) return;
+          const line = parseFloat(m[2]);
+          if (!Number.isFinite(line) || line < 0.5 || line > 5.5) return;
+          key = 'ou_' + slipLineKey(line);
+          label = 'Total Goals O/U ' + line;
+        }
+        if (!groups.has(key)) groups.set(key, { key, label, outcomes: [] });
+        const g = groups.get(key);
+        if (!g.outcomes.some(o => String(o.label).toLowerCase() === outcome.toLowerCase())) {
+          g.outcomes.push({ label: outcome, odds, implied: Number(item?.implied) || (1 / odds) });
+        }
+      });
+      return Array.from(groups.values()).sort(slipMarketSort);
+    }
+    function targetMarketsFromSlipMarkets(markets) {
+      if (!Array.isArray(markets)) return [];
+      const groups = new Map();
+      markets.forEach(mk => {
+        const key = String(mk?.key || 'other');
+        const label = String(mk?.label || 'Market');
+        (Array.isArray(mk?.outcomes) ? mk.outcomes : []).forEach(o => {
+          const odds = Number(o?.odds);
+          const outcome = String(o?.label || '').trim();
+          if (!outcome || !Number.isFinite(odds) || odds <= 1) return;
+          let market = key;
+          let marketLabel = label;
+          if (key.startsWith('ou_') || key === 'ou25') {
+            const lineMatch = outcome.match(/^(Over|Under)\s+(\d+(?:\.\d+)?)$/i) || key.match(/ou_?(\d+(?:_\d+)?)/i);
+            const line = lineMatch ? String(lineMatch[2] || lineMatch[1]).replace('_', '.') : '2.5';
+            market = 'ou';
+            marketLabel = 'Total Goals ' + outcome;
+          }
+          const groupKey = key.startsWith('ou_') || key === 'ou25' ? ('ou_' + slipLineKey(outcome.match(/(\d+(?:\.\d+)?)/)?.[1] || '2.5')) : key;
+          if (!groups.has(groupKey)) groups.set(groupKey, { market, marketLabel, items: [] });
+          groups.get(groupKey).items.push({ market, marketLabel, outcome, odds, implied: Number(o?.implied) || (1 / odds) });
+        });
+      });
+      const out = [];
+      groups.forEach(g => {
+        const sumInv = g.items.reduce((a, x) => a + (1 / x.odds), 0) || 1;
+        g.items.forEach(x => out.push({ ...x, fairProb: (1 / x.odds) / sumInv }));
+      });
+      return out;
+    }
+    function mergeSlipMarkets(primary, secondary) {
+      const map = new Map();
+      [primary, secondary].forEach(list => {
+        (Array.isArray(list) ? list : []).forEach(mk => {
+          let key = String(mk?.key || 'other');
+          if (key === 'ou25') key = 'ou_2_5';
+          if (!key || !Array.isArray(mk?.outcomes) || !mk.outcomes.length) return;
+          if (!map.has(key)) map.set(key, { ...mk, key, outcomes: [] });
+          const g = map.get(key);
+          mk.outcomes.forEach(o => {
+            if (!g.outcomes.some(x => String(x.label).toLowerCase() === String(o.label).toLowerCase())) g.outcomes.push(o);
+          });
+        });
+      });
+      return Array.from(map.values()).sort(slipMarketSort);
+    }
+    function hasCachedSlipOdds(cached) {
+      return !!cached && ((Array.isArray(cached.markets) && cached.markets.length > 0) || (Array.isArray(cached.rawMarketsForTarget) && cached.rawMarketsForTarget.length > 0));
+    }
+    function getCachedTargetMarkets(fixtureId) {
+      const cached = readCachedSlipOdds(fixtureId);
+      if (!hasCachedSlipOdds(cached)) return null;
+      if (Array.isArray(cached.rawMarketsForTarget) && cached.rawMarketsForTarget.length) return cached.rawMarketsForTarget;
+      return targetMarketsFromSlipMarkets(cached.markets || []);
+    }
+
     function normalizeSlipOddsPayload(raw) {
       // API-Football /odds response: [{bookmakers:[{bets:[{name,values:[{value,odd}]}]}]}]
       const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
       const bookmakers = Array.isArray(root?.bookmakers) ? root.bookmakers : [];
-      // pick first bookmaker with bets
       const bm = bookmakers.find(b => Array.isArray(b?.bets) && b.bets.length) || bookmakers[0] || null;
       const bets = Array.isArray(bm?.bets) ? bm.bets : [];
       const byName = (name) => bets.find(b => String(b?.name || '').toLowerCase() === name.toLowerCase());
       const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
-
       const markets = [];
       const pushMarket = (key, label, values) => {
         const outcomes = (values || []).map(v => {
@@ -2770,22 +2898,34 @@
 
       const mw = byName('Match Winner') || findName(/match winner|1x2|home\/away|winner/);
       if (mw) pushMarket('1x2', 'Match Winner (1X2)', mw.values);
-
       const dc = byName('Double Chance') || findName(/double chance/);
       if (dc) pushMarket('double_chance', 'Double Chance', dc.values);
-
-      const ou = (bets.filter(b => /over\/under/i.test(String(b?.name || ''))).find(b => Array.isArray(b?.values) && b.values.some(v => String(v?.value||'').includes('2.5'))) || byName('Goals Over/Under') || findName(/over\/under/));
-      if (ou) {
-        const vals = (ou.values || []).filter(v => /2\.5/.test(String(v?.value || '')));
-        pushMarket('ou25', 'Over/Under 2.5', vals.length ? vals : ou.values);
-      }
-
       const btts = byName('Both Teams Score') || findName(/both teams (to )?score|btts/);
       if (btts) pushMarket('btts', 'Both Teams Score', btts.values);
-
       const dnb = byName('Draw No Bet') || findName(/draw no bet/);
       if (dnb) pushMarket('dnb', 'Draw No Bet', dnb.values);
 
+      // All Total Goals Over/Under lines (0.5-5.5), every Over/Under outcome.
+      const ouGroups = new Map();
+      bets.filter(b => /over\/under/i.test(String(b?.name || ''))).forEach(b => {
+        (Array.isArray(b?.values) ? b.values : []).forEach(v => {
+          const label = String(v?.value ?? v?.name ?? '').trim();
+          const odd = parseFloat(String(v?.odd ?? v?.price ?? ''));
+          const m = label.match(/^(Over|Under)\s+(\d+(?:\.\d+)?)$/i);
+          if (!m || !Number.isFinite(odd) || odd <= 1) return;
+          const line = parseFloat(m[2]);
+          if (!Number.isFinite(line) || line < 0.5 || line > 5.5) return;
+          const key = 'ou_' + slipLineKey(line);
+          if (!ouGroups.has(key)) ouGroups.set(key, { key, label: 'Total Goals O/U ' + line, outcomes: [] });
+          ouGroups.get(key).outcomes.push({ label: `${m[1].toLowerCase() === 'over' ? 'Over' : 'Under'} ${line}`, odds: odd, implied: 1 / odd });
+        });
+      });
+      ouGroups.forEach(g => {
+        g.outcomes.sort((a, b) => (a.label.toLowerCase().startsWith('under') ? -1 : 1) - (b.label.toLowerCase().startsWith('under') ? -1 : 1));
+        if (g.outcomes.length) markets.push(g);
+      });
+
+      markets.sort(slipMarketSort);
       return { bookmaker: bm?.name || '', markets, rawBookmakerCount: bookmakers.length };
     }
 
@@ -2793,8 +2933,10 @@
       const fid = fixtureIdFromMatchId(match?.id);
       if (slipOddsState.byId[fid]) return slipOddsState.byId[fid];
       const cached = readCachedSlipOdds(fid);
-      if (cached && Array.isArray(cached.markets)) {
-        slipOddsState.byId[fid] = { status: 'cached', ...cached };
+      if (hasCachedSlipOdds(cached)) {
+        const derived = slipMarketsFromAutoBuildMarkets(cached.rawMarketsForTarget || []);
+        const markets = mergeSlipMarkets(cached.markets || [], derived);
+        slipOddsState.byId[fid] = { status: 'cached', ...cached, markets };
         return slipOddsState.byId[fid];
       }
       return { status: 'idle', markets: [] };
@@ -2813,16 +2955,66 @@
       return best;
     }
 
+    function normalizePreservedSelection(cur) {
+      if (!cur || !Number.isFinite(Number(cur.odds)) || Number(cur.odds) <= 1) return null;
+      const odds = Number(cur.odds);
+      const implied = Number.isFinite(Number(cur.implied)) && Number(cur.implied) > 0 ? Number(cur.implied) : (1 / odds);
+      return {
+        marketKey: String(cur.marketKey || ''),
+        marketLabel: String(cur.marketLabel || cur.market || 'Market'),
+        outcomeLabel: String(cur.outcomeLabel || cur.outcome || ''),
+        odds,
+        implied,
+        ...(cur.source ? { source: cur.source } : {})
+      };
+    }
+    function findSlipOutcome(markets, selection) {
+      if (!selection || !Array.isArray(markets)) return null;
+      const sameOdds = (a, b) => Math.abs(Number(a) - Number(b)) < 0.005;
+      // Exact saved key first.
+      const exactMarket = markets.find(m => String(m.key) === String(selection.marketKey || ''));
+      const exact = exactMarket?.outcomes?.find(o =>
+        String(o.label).toLowerCase() === String(selection.outcomeLabel || '').toLowerCase() && sameOdds(o.odds, selection.odds)
+      );
+      if (exact) return { market: exactMarket, outcome: exact };
+      // Match by outcome label + odds across all markets (handles Auto Build key mapping).
+      for (const market of markets) {
+        const outcome = (market.outcomes || []).find(o =>
+          String(o.label).toLowerCase() === String(selection.outcomeLabel || '').toLowerCase() && sameOdds(o.odds, selection.odds)
+        );
+        if (outcome) return { market, outcome };
+      }
+      // Label fallback (odds may shift in cache after a future refresh).
+      for (const market of markets) {
+        const outcome = (market.outcomes || []).find(o =>
+          String(o.label).toLowerCase() === String(selection.outcomeLabel || '').toLowerCase()
+        );
+        if (outcome) return { market, outcome };
+      }
+      return null;
+    }
     function ensureSlipSelection(match) {
       const id = String(match?.id || '');
       if (!id) return null;
       const oddsData = getSlipOddsForMatch(match);
       const markets = Array.isArray(oddsData?.markets) ? oddsData.markets : [];
-      if (!markets.length) { delete slipSelections[id]; return null; }
-      const cur = slipSelections[id];
-      const found = cur && markets.find(m => m.key === cur.marketKey)?.outcomes?.find(o => o.label === cur.outcomeLabel && Number(o.odds) > 1);
-      if (found) {
-        slipSelections[id] = { marketKey: cur.marketKey, marketLabel: markets.find(m=>m.key===cur.marketKey)?.label || cur.marketLabel, outcomeLabel: found.label, odds: found.odds, implied: found.implied };
+      const cur = normalizePreservedSelection(slipSelections[id]);
+      if (cur) {
+        const found = findSlipOutcome(markets, cur);
+        if (found) {
+          const preserveAutoBuild = cur.source === 'autoBuild';
+          slipSelections[id] = {
+            marketKey: String(found.market.key),
+            marketLabel: String(preserveAutoBuild ? cur.marketLabel : (found.market.label || cur.marketLabel)),
+            outcomeLabel: String(found.outcome.label),
+            odds: preserveAutoBuild ? cur.odds : Number(found.outcome.odds),
+            implied: preserveAutoBuild ? cur.implied : (Number(found.outcome.implied) || (1 / Number(found.outcome.odds))),
+            ...(cur.source ? { source: cur.source } : {})
+          };
+        } else {
+          // Preserve exact Auto Build/manual selection; never replace with default.
+          slipSelections[id] = cur;
+        }
         saveSlipSelections();
         return slipSelections[id];
       }
@@ -2862,8 +3054,9 @@
       for (const match of items) {
         const fid = fixtureIdFromMatchId(match?.id);
         const cached = readCachedSlipOdds(fid);
-        if (cached && Array.isArray(cached.markets) && cached.markets.length) {
-          slipOddsState.byId[fid] = { status: 'cached', ...cached };
+        if (hasCachedSlipOdds(cached)) {
+          const derived = slipMarketsFromAutoBuildMarkets(cached.rawMarketsForTarget || []);
+          slipOddsState.byId[fid] = { status: 'cached', ...cached, markets: mergeSlipMarkets(cached.markets || [], derived) };
           fetched++;
           continue;
         }
@@ -2884,7 +3077,8 @@
             throw new Error(msg);
           }
           const parsed = normalizeSlipOddsPayload(json?.response || json);
-          const payload = { ...parsed, fetchedAt: new Date().toISOString(), fixtureId: fid };
+          const targetMarkets = (typeof parseTargetOdds === 'function') ? parseTargetOdds(json?.response || json) : [];
+          const payload = { ...parsed, rawMarketsForTarget: targetMarkets, fetchedAt: new Date().toISOString(), fixtureId: fid };
           writeCachedSlipOdds(fid, payload);
           slipOddsState.byId[fid] = { status: 'ok', ...payload };
           if ((parsed.markets || []).length) fetched++; else lastErr = 'No main markets';
@@ -4970,6 +5164,19 @@
         slipStakeWarnEl.style.display = warn ? 'block' : 'none';
         slipStakeWarnEl.textContent = warn;
       }
+      const targetStake = (Number.isFinite(combinedOdds) && combinedOdds >= 2.4)
+        ? stakeNeededForTarget(tmState.balance, tmState.target, combinedOdds)
+        : null;
+      info.targetStake = targetStake;
+      if (slipTargetStakeEl) {
+        if (targetStake == null) {
+          slipTargetStakeEl.style.display = 'none';
+          slipTargetStakeEl.textContent = '';
+        } else {
+          slipTargetStakeEl.style.display = 'block';
+          slipTargetStakeEl.textContent = `Stake to hit R ${Number(tmState.target || 0).toFixed(2)} target: R ${targetStake.toFixed(2)} (from R ${Number(tmState.balance || 0).toFixed(2)} balance)`;
+        }
+      }
       return info;
     }
 
@@ -4992,9 +5199,13 @@
             const league = getMatchLeagueName(m);
             const kickoff = formatKickoff(m);
             const oddsData = getSlipOddsForMatch(m);
-            const markets = Array.isArray(oddsData?.markets) ? oddsData.markets : [];
             const sel = ensureSlipSelection(m);
-            const selectedMarket = sel ? markets.find(x => x.key === sel.marketKey) : (markets[0] || null);
+            const markets = Array.isArray(oddsData?.markets) ? oddsData.markets.slice() : [];
+            // Preserve an Auto Build selection even before odds are fetched.
+            if (sel && !markets.some(x => String(x.key) === String(sel.marketKey))) {
+              markets.push({ key: String(sel.marketKey || 'saved'), label: String(sel.marketLabel || 'Saved market'), outcomes: [{ label: sel.outcomeLabel, odds: sel.odds, implied: sel.implied || (1 / sel.odds) }] });
+            }
+            const selectedMarket = sel ? markets.find(x => String(x.key) === String(sel.marketKey)) : (markets[0] || null);
             const status = oddsData?.status || 'idle';
             const statusText = status === 'cached' ? 'Cached odds' : (status === 'ok' ? 'Odds fetched' : (status === 'error' ? ('Error: ' + (oddsData?.error || 'fetch failed')) : 'Odds not fetched yet'));
             const started = isMatchStartedOrFinished(m);
@@ -5104,6 +5315,7 @@
       });
       lines.push(`Combined odds: ${combined ? combined.toFixed(2) : 'N/A'}${combined && availableCount < items.length ? ` (${availableCount}/${items.length} legs)` : ''}`);
       lines.push(`Stake: R ${stakeInfo.actual.toFixed(2)}${stakeInfo.manualUsed ? ' (manual)' : ' (suggested)'}`);
+      if (stakeInfo.targetStake != null) lines.push(`Stake to hit R ${Number(tmState.target || 0).toFixed(2)} target: R ${stakeInfo.targetStake.toFixed(2)} (from R ${Number(tmState.balance || 0).toFixed(2)} balance)`);
       lines.push(`Potential payout: R ${stakeInfo.payout.toFixed(2)}`);
       lines.push(`Potential profit: R ${stakeInfo.profit.toFixed(2)}`);
       const text = lines.join('\n');
@@ -5127,8 +5339,7 @@
       let oddsCalls = 0;
       candidates.forEach(m => {
         const fid = fixtureIdFromMatchId(m.id);
-        const cached = readCachedSlipOdds(fid);
-        if (!(cached && Array.isArray(cached.rawMarketsForTarget))) { oddsCalls++; }
+        if (!getCachedTargetMarkets(fid)) { oddsCalls++; }
       });
       // prediction calls unknown until ranked, but cap by 8 and cached
       const predEstimateMax = Math.min(8, candidates.length);
@@ -5143,7 +5354,7 @@
 
       tmAutoBuildBtn.disabled = true; tmAutoBuildBtn.textContent = 'Building...';
       setTmStatus('Fetching odds for upcoming matches...', 'busy');
-      tmDebugEl.textContent = 'DEBUG oddsFetched=0 oddsError=none predFetched=0 predStatus=none predErr=none cached=0 newCalls=0';
+      tmDebugEl.textContent = 'DEBUG oddsFetched=0 oddsError=none predFetched=0 predStatus=none predErr=none predUrl=none cached=0 newCalls=0';
       let oddsFetched = 0; let oddsCached = 0; let oddsError = 'none';
       let predFetched = 0; let predCached = 0; let predError = 'none'; let predStatus = 'none'; let predErrField = 'none';
       const legCandidates = []; // for multi
@@ -5153,9 +5364,10 @@
         const fid = fixtureIdFromMatchId(match.id);
         let parsedMarkets = null;
         const cached = readCachedSlipOdds(fid);
-        if (cached && Array.isArray(cached.rawMarketsForTarget)) {
-          parsedMarkets = cached.rawMarketsForTarget;
-          slipOddsState.byId[fid] = { status:'cached', ...cached };
+        parsedMarkets = getCachedTargetMarkets(fid);
+        if (parsedMarkets) {
+          const derived = slipMarketsFromAutoBuildMarkets(parsedMarkets);
+          slipOddsState.byId[fid] = { status:'cached', ...(cached || {}), markets: mergeSlipMarkets(cached?.markets || [], derived) };
           oddsCached++;
         } else {
           try {
@@ -5187,7 +5399,7 @@
           // multi legs 1.2-1.6
           if (entry.odds >= 1.2 && entry.odds <= 1.6) legCandidates.push({ ...entry, type:'leg' });
         });
-        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=https://v3.football.api-sports.io/predictions?fixture=${fid} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
 
       // rank singles for selection: prioritize Total Goals Unders, then fair prob
@@ -5207,7 +5419,7 @@
       // predictions for top singles
       for (const item of topSingles) {
         const fid = item.fixtureId;
-        const predCacheKey = 'valueedge_pred_cache_' + fid;
+        const predCacheKey = predictionCacheKey(fid);
         let pred = null;
         let predMeta = null;
         try {
@@ -5271,7 +5483,7 @@
         item.valueTag = pred ? predictionSupportsOutcome(pred, item, match) : 'NEUTRAL';
         item.stakeNeeded = stakeNeededForTarget(tmState.balance, tmState.target, item.odds);
         item.payout = item.stakeNeeded != null ? item.stakeNeeded * item.odds : null;
-        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=https://v3.football.api-sports.io/predictions?fixture=${fid} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
 
       // final ranking: VALUE > NEUTRAL > AGAINST; within group Unders, BTTS No, Double Chance, Match Winner last.
@@ -5362,10 +5574,7 @@
           const i = Number(btn.getAttribute('data-tm-add-slip'));
           const s = (tmLastResults?.singles || [])[i];
           if (!s) return;
-          slipIds.add(String(s.matchId));
-          saveSlipIds();
-          slipSelections[String(s.matchId)] = { marketKey: s.market, marketLabel: s.marketLabel || s.market, outcomeLabel: s.outcome, odds: s.odds, implied: s.implied || (1/s.odds) };
-          saveSlipSelections();
+          setAutoBuildPickInSlip(s);
           addPickLog({ date: todayKeyLocal(), match: s.matchName, market: s.marketLabel || s.market, outcome: s.outcome, odds: s.odds, stakeNeeded: s.stakeNeeded });
           updateSlipBarUI();
           renderMatches();
@@ -5376,11 +5585,10 @@
         const multi = tmLastResults?.multi;
         if (!multi) return;
         multi.combo.forEach(s => {
-          slipIds.add(String(s.matchId));
-          slipSelections[String(s.matchId)] = { marketKey: s.market, marketLabel: s.marketLabel || s.market, outcomeLabel: s.outcome, odds: s.odds, implied: s.implied || (1/s.odds) };
+          setAutoBuildPickInSlip(s);
           addPickLog({ date: todayKeyLocal(), match: s.matchName, market: s.marketLabel || s.market, outcome: s.outcome, odds: s.odds, stakeNeeded: null });
         });
-        saveSlipIds(); saveSlipSelections(); updateSlipBarUI(); renderMatches(); showToast('Multi legs added to slip');
+        updateSlipBarUI(); renderMatches(); showToast('Multi legs added to slip');
       });
     }
 
