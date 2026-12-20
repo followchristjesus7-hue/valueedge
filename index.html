@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3009">
+  <link rel="manifest" href="manifest.json?v=3010">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1980,6 +1980,48 @@
         <button class="btn-primary offline-connect-btn" id="connectApiKeyBtn" type="button">Connect API key</button>
       </div>
 
+      <section class="settings-card" id="targetModeSection" aria-label="Target mode" style="margin-bottom:14px;">
+        <div class="settings-card-title">EasyBet Target Mode</div>
+        <p class="settings-card-desc">Build a small odds-backed plan from upcoming matches. Uses real API-Football odds/predictions when you run Auto Build.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Balance (R)
+            <input id="tmBalance" type="number" min="0" step="0.01" inputmode="decimal" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Target (R)
+            <input id="tmTarget" type="number" min="0" step="0.01" inputmode="decimal" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Wager remaining (R)
+            <input id="tmWagerRemaining" type="number" min="0" step="0.01" inputmode="decimal" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Deadline
+            <input id="tmDeadline" type="date" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;">
+          <span class="league-avg-pill">Days left: <strong id="tmDaysLeft" style="margin-left:6px;color:var(--text);">0</strong></span>
+          <span class="league-avg-pill">Need: <strong id="tmNeed" style="margin-left:6px;color:var(--text);">R 0.00</strong></span>
+          <span class="league-avg-pill">API budget: <strong id="tmApiBudget" style="margin-left:6px;color:var(--text);">Used today 0/100</strong></span>
+        </div>
+        <div class="tiny-note" id="tmBudgetWarn" style="margin-top:8px;color:#f5dea0;display:none;"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:end;">
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Reference odds (live stake calc)
+            <input id="tmRefOdds" type="number" min="1.01" step="0.01" inputmode="decimal" value="2.00" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;max-width:180px;">
+          </label>
+          <span class="league-avg-pill">Stake needed now: <strong id="tmStakeNeededLive" style="margin-left:6px;color:var(--text);">R 0.00</strong></span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="btn-secondary primary" id="tmAutoBuildBtn" style="pointer-events:auto;">Auto Build</button>
+          <button type="button" class="btn-secondary" id="tmClearLogBtn" style="pointer-events:auto;">Clear Pick Log</button>
+        </div>
+        <div id="tmStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Target mode ready.</div>
+        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG oddsFetched=0 oddsError=none predFetched=0</div>
+        <div id="tmResults" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;"></div>
+        <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Pick Log</div>
+          <div id="tmPickLog" class="tiny-note">No picks logged yet.</div>
+        </div>
+      </section>
+
       <div class="section-head" id="matchSectionHead">
         <div>
           <h1 class="section-title">Matches</h1>
@@ -2328,10 +2370,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3009"></script>
-  <script src="live-data.js?v=3009"></script>
-  <script src="teams.js?v=3009"></script>
-  <script src="smart-picks.js?v=3009"></script>
+  <script src="logos.js?v=3010"></script>
+  <script src="live-data.js?v=3010"></script>
+  <script src="teams.js?v=3010"></script>
+  <script src="smart-picks.js?v=3010"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2490,9 +2532,14 @@
     const SLIP_SELECTIONS_KEY = 'valueedge_slip_selections_v1';
     const SLIP_BANKROLL_KEY = 'valueedge_slip_bankroll_v1';
     const SLIP_RISK_KEY = 'valueedge_slip_risk_v1';
+    const TM_KEY = 'valueedge_target_mode_v1';
+    const TM_API_BUDGET_KEY = 'valueedge_api_budget_v1';
+    const TM_PICK_LOG_KEY = 'valueedge_pick_log_v1';
     let slipIds = loadSlipIds();
     let slipSelections = loadSlipSelections();
     let slipOddsState = { fetched: 0, error: 'none', byId: {} };
+    let tmState = loadTargetMode();
+    let tmLastResults = { singles: [], multi: null };
 
     // -----------------------------
     // Elements
@@ -2503,6 +2550,23 @@
     const matchSectionHead = document.getElementById('matchSectionHead');
     const matchFiltersEl = document.getElementById('matchFilters');
     const matchActionPanel = document.getElementById('matchActionPanel');
+
+    const tmBalanceEl = document.getElementById('tmBalance');
+    const tmTargetEl = document.getElementById('tmTarget');
+    const tmWagerRemainingEl = document.getElementById('tmWagerRemaining');
+    const tmDeadlineEl = document.getElementById('tmDeadline');
+    const tmDaysLeftEl = document.getElementById('tmDaysLeft');
+    const tmNeedEl = document.getElementById('tmNeed');
+    const tmApiBudgetEl = document.getElementById('tmApiBudget');
+    const tmBudgetWarnEl = document.getElementById('tmBudgetWarn');
+    const tmAutoBuildBtn = document.getElementById('tmAutoBuildBtn');
+    const tmClearLogBtn = document.getElementById('tmClearLogBtn');
+    const tmStatusEl = document.getElementById('tmStatus');
+    const tmDebugEl = document.getElementById('tmDebug');
+    const tmResultsEl = document.getElementById('tmResults');
+    const tmPickLogEl = document.getElementById('tmPickLog');
+    const tmRefOddsEl = document.getElementById('tmRefOdds');
+    const tmStakeNeededLiveEl = document.getElementById('tmStakeNeededLive');
 
     const scrollTopBtn = document.getElementById('scrollTopBtn');
     const scrollBottomBtn = document.getElementById('scrollBottomBtn');
@@ -2811,6 +2875,7 @@
             headers: { 'x-apisports-key': apiKey }
           });
           const json = await res.json().catch(() => ({}));
+          try { incrementApiBudget(1); } catch (_) {}
           if (!res.ok) throw new Error('HTTP ' + res.status);
           const errs = json?.errors;
           const hasErr = !!(errs && (Array.isArray(errs) ? errs.length : (typeof errs === 'object' ? Object.keys(errs).length : String(errs).trim())));
@@ -2847,6 +2912,208 @@
         btn.classList.toggle('active', on);
         btn.textContent = on ? '✓ In Slip' : '+ Slip';
       });
+    }
+
+    // -----------------------------
+    // Target Mode (v3010)
+    // -----------------------------
+    function todayKeyLocal() {
+      const d = new Date();
+      return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    }
+    function loadTargetMode() {
+      try {
+        const raw = localStorage.getItem(TM_KEY);
+        const obj = raw ? JSON.parse(raw) : {};
+        return {
+          balance: Number.isFinite(Number(obj.balance)) ? Number(obj.balance) : 185,
+          target: Number.isFinite(Number(obj.target)) ? Number(obj.target) : 300,
+          wagerRemaining: Number.isFinite(Number(obj.wagerRemaining)) ? Number(obj.wagerRemaining) : 20,
+          deadline: typeof obj.deadline === 'string' && obj.deadline ? obj.deadline : '2026-12-23'
+        };
+      } catch (_) {
+        return { balance:185, target:300, wagerRemaining:20, deadline:'2026-12-23' };
+      }
+    }
+    function saveTargetMode() { try { localStorage.setItem(TM_KEY, JSON.stringify(tmState)); } catch (_) {} }
+    function getApiBudget() {
+      const day = todayKeyLocal();
+      try {
+        const raw = localStorage.getItem(TM_API_BUDGET_KEY);
+        const obj = raw ? JSON.parse(raw) : null;
+        if (!obj || obj.date !== day) return { date: day, used: 0, limit: 100 };
+        return { date: day, used: Math.max(0, Number(obj.used) || 0), limit: 100 };
+      } catch (_) { return { date: day, used: 0, limit: 100 }; }
+    }
+    function setApiBudget(b) { try { localStorage.setItem(TM_API_BUDGET_KEY, JSON.stringify({ date:b.date, used:b.used, limit:b.limit||100 })); } catch (_) {} }
+    function incrementApiBudget(n=1) {
+      const b = getApiBudget(); b.used += Math.max(0, Number(n)||0); setApiBudget(b); updateTargetModeUI(); return b;
+    }
+    function loadPickLog() {
+      try { const raw = localStorage.getItem(TM_PICK_LOG_KEY); const arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr : []; } catch (_) { return []; }
+    }
+    function savePickLog(arr) { try { localStorage.setItem(TM_PICK_LOG_KEY, JSON.stringify((arr||[]).slice(0,100))); } catch (_) {} }
+    function addPickLog(entry) {
+      const arr = loadPickLog();
+      arr.unshift({ ...entry, ts: new Date().toISOString() });
+      savePickLog(arr);
+      renderPickLog();
+    }
+    function daysLeftUntil(dateStr) {
+      const d = new Date(String(dateStr || '') + 'T00:00:00');
+      if (!Number.isFinite(d.getTime())) return 0;
+      const now = new Date();
+      const a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const b = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+      return Math.max(0, Math.round((b - a) / 86400000));
+    }
+    function stakeNeededForTarget(balance, target, odds) {
+      const b = Number(balance), t = Number(target), o = Number(odds);
+      if (!Number.isFinite(b) || !Number.isFinite(t) || !Number.isFinite(o) || o <= 1) return null;
+      const need = t - b;
+      if (need <= 0) return 0;
+      return need / (o - 1);
+    }
+    function updateTargetModeUI() {
+      if (tmBalanceEl && document.activeElement !== tmBalanceEl) tmBalanceEl.value = String(tmState.balance ?? 185);
+      if (tmTargetEl && document.activeElement !== tmTargetEl) tmTargetEl.value = String(tmState.target ?? 300);
+      if (tmWagerRemainingEl && document.activeElement !== tmWagerRemainingEl) tmWagerRemainingEl.value = String(tmState.wagerRemaining ?? 20);
+      if (tmDeadlineEl && document.activeElement !== tmDeadlineEl) tmDeadlineEl.value = tmState.deadline || '2026-12-23';
+      const need = Math.max(0, Number(tmState.target || 0) - Number(tmState.balance || 0));
+      if (tmDaysLeftEl) tmDaysLeftEl.textContent = String(daysLeftUntil(tmState.deadline));
+      if (tmNeedEl) tmNeedEl.textContent = 'R ' + need.toFixed(2);
+      const refOdds = parseFloat(tmRefOddsEl?.value || '2');
+      const stakeNeeded = stakeNeededForTarget(tmState.balance, tmState.target, refOdds);
+      if (tmStakeNeededLiveEl) tmStakeNeededLiveEl.textContent = stakeNeeded == null ? 'N/A' : ('R ' + stakeNeeded.toFixed(2));
+      const b = getApiBudget();
+      if (tmApiBudgetEl) tmApiBudgetEl.textContent = `Used today ${b.used}/${b.limit}`;
+      if (tmBudgetWarnEl) {
+        const warn = b.used >= 90;
+        tmBudgetWarnEl.style.display = warn ? 'block' : 'none';
+        tmBudgetWarnEl.textContent = warn ? `Warning: API budget is high (${b.used}/${b.limit}). Auto Build may be blocked to protect quota.` : '';
+      }
+    }
+    function setTmStatus(msg, type='') {
+      if (!tmStatusEl) return;
+      tmStatusEl.textContent = msg;
+      tmStatusEl.className = 'api-status-line ' + (type || '');
+    }
+    function renderPickLog() {
+      const items = loadPickLog().slice(0, 20);
+      if (!tmPickLogEl) return;
+      if (!items.length) { tmPickLogEl.textContent = 'No picks logged yet.'; return; }
+      tmPickLogEl.innerHTML = items.map(it => `
+        <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+          <div style="color:var(--text);font-size:12px;">${escapeHtml(it.match || '')}</div>
+          <div>${escapeHtml(it.market || '')} · ${escapeHtml(it.outcome || '')} @ ${Number(it.odds||0).toFixed(2)} · ${escapeHtml((it.date||'').slice(0,10))}</div>
+        </div>`).join('');
+    }
+
+    function isUpcomingForTarget(match) {
+      const status = String(match?.status || match?.liveData?.status || '').toUpperCase();
+      const ts = Date.parse(match?.kickoff || match?.liveData?.kickoff || '');
+      if (!Number.isFinite(ts)) return false;
+      const now = Date.now();
+      return (status === 'NS' || status === 'UPCOMING' || status === 'NOT STARTED' || status === '') && ts > now && ts <= (now + 48*3600*1000);
+    }
+    function getTargetCandidates() {
+      return getAllMatches().filter(isUpcomingForTarget).sort((a,b)=>getMatchKickoffTs(a)-getMatchKickoffTs(b)).slice(0,20);
+    }
+
+    function parseTargetOdds(raw) {
+      const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
+      const bookmakers = Array.isArray(root?.bookmakers) ? root.bookmakers : [];
+      const bm = bookmakers.find(b => Array.isArray(b?.bets) && b.bets.length) || bookmakers[0] || null;
+      const bets = Array.isArray(bm?.bets) ? bm.bets : [];
+      const byName = (name) => bets.find(b => String(b?.name || '').toLowerCase() === name.toLowerCase());
+      const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
+      const out = [];
+
+      function addMarket(label, key, values, filterFn) {
+        const vals = (values || []).map(v => {
+          const odd = parseFloat(String(v?.odd ?? v?.price ?? ''));
+          const name = String(v?.value ?? v?.name ?? '').trim();
+          if (!name || !Number.isFinite(odd) || odd <= 1) return null;
+          return { label:name, odds:odd };
+        }).filter(Boolean).filter(filterFn || (()=>true));
+        if (!vals.length) return;
+        // de-vig within market
+        const inv = vals.map(v => 1/v.odds);
+        const sumInv = inv.reduce((a,b)=>a+b,0) || 1;
+        vals.forEach((v,i)=>{ v.fairProb = (1/v.odds)/sumInv; v.implied = 1/v.odds; });
+        vals.forEach(v => out.push({ market:key, marketLabel:label, outcome:v.label, odds:v.odds, fairProb:v.fairProb, implied:v.implied }));
+      }
+
+      const mw = byName('Match Winner') || findName(/match winner|1x2/);
+      if (mw) addMarket('Match Winner', '1x2', mw.values);
+      const dc = byName('Double Chance') || findName(/double chance/);
+      if (dc) addMarket('Double Chance', 'double_chance', dc.values);
+      const btts = byName('Both Teams Score') || findName(/both teams (to )?score|btts/);
+      if (btts) addMarket('Both Teams Score', 'btts', btts.values);
+      const ou = bets.filter(b => /goals over\/under|over\/under/i.test(String(b?.name || '')));
+      ou.forEach(b => {
+        addMarket('Total Goals O/U ' + (String(b?.name||'').includes('Over/Under') ? '' : ''), 'ou', b.values, v => /over|under/i.test(String(v.label)));
+      });
+      // normalize OU labels
+      out.forEach(o => { if (o.market === 'ou') o.marketLabel = `Total Goals ${o.outcome}`.replace(/\s+/g,' ').trim().replace(/^(Total Goals )(Over|Under)/,'Over/Under $2'); });
+      return out;
+    }
+
+    function normalizePrediction(raw) {
+      const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
+      const pred = root?.predictions || {};
+      const percent = pred?.percent || {};
+      const advice = String(pred?.advice || root?.advice || '');
+      const underOver = pred?.under_over ?? pred?.goals?.under_over ?? null;
+      const winnerName = root?.teams?.home?.winner === true ? 'home' : (root?.teams?.away?.winner === true ? 'away' : (String(pred?.winner?.name||'').toLowerCase().includes(String(root?.teams?.home?.name||'').toLowerCase()) ? 'home' : (String(pred?.winner?.name||'').toLowerCase().includes(String(root?.teams?.away?.name||'').toLowerCase()) ? 'away' : '')));
+      return { advice, underOver: underOver == null ? '' : String(underOver), percentHome: parseFloat(percent.home)||null, percentDraw: parseFloat(percent.draw)||null, percentAway: parseFloat(percent.away)||null, winner: winnerName, raw: root || null };
+    }
+    function predictionSupportsOutcome(pred, item, match) {
+      if (!pred) return 'NEUTRAL';
+      const out = String(item.outcome || '').toLowerCase();
+      const market = String(item.market || '').toLowerCase();
+      const advice = String(pred.advice || '').toLowerCase();
+      const uo = String(pred.underOver || '').toLowerCase();
+      if (market === 'ou') {
+        const m = out.match(/(over|under)\s*(\d+\.?\d*)/i);
+        if (m && uo) {
+          if (uo.includes(m[1].toLowerCase()) && uo.includes(m[2])) return 'VALUE';
+          if ((uo.includes('over') && m[1].toLowerCase()==='under') || (uo.includes('under') && m[1].toLowerCase()==='over')) return 'AGAINST';
+        }
+      }
+      if (market === '1x2') {
+        if (out.includes('home') || out === String(match?.home?.name||'').toLowerCase()) return pred.winner === 'home' ? 'VALUE' : (pred.winner ? 'AGAINST':'NEUTRAL');
+        if (out.includes('away') || out === String(match?.away?.name||'').toLowerCase()) return pred.winner === 'away' ? 'VALUE' : (pred.winner ? 'AGAINST':'NEUTRAL');
+        if (out.includes('draw')) return advice.includes('draw') ? 'VALUE' : 'NEUTRAL';
+      }
+      if (market === 'double_chance') {
+        if (out.includes('draw') && out.includes('home')) return pred.winner === 'away' ? 'AGAINST' : 'VALUE';
+        if (out.includes('draw') && out.includes('away')) return pred.winner === 'home' ? 'AGAINST' : 'VALUE';
+        if ((out.includes('home') && out.includes('away')) || out === '1/2') return pred.winner ? 'VALUE' : 'NEUTRAL';
+      }
+      if (market === 'btts') {
+        // no reliable yes/no in all payloads; use advice hint only
+        if (advice.includes('btts') || advice.includes('both teams')) return 'NEUTRAL';
+      }
+      return 'NEUTRAL';
+    }
+
+    async function fetchJsonDirect(url, headers={}, timeoutMs=20000) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = setTimeout(()=>{ try{ctrl?.abort();}catch(_){} }, timeoutMs);
+      try {
+        const res = await fetch(url, { headers, signal: ctrl?.signal });
+        const json = await res.json().catch(()=> ({}));
+        incrementApiBudget(1);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const errs = json?.errors;
+        const hasErr = !!(errs && (Array.isArray(errs) ? errs.length : (typeof errs === 'object' ? Object.keys(errs).length : String(errs).trim())));
+        if (hasErr) {
+          const msg = typeof errs === 'string' ? errs : (Array.isArray(errs) ? String(errs[0]) : String(Object.values(errs)[0] || 'API error'));
+          throw new Error(msg);
+        }
+        return json;
+      } finally { clearTimeout(t); }
     }
 
     function getSportMatches(sport) {
@@ -4823,6 +5090,222 @@
     });
     bindSlipModalEvents();
 
+    async function runAutoBuildTargetMode() {
+      const candidates = getTargetCandidates();
+      if (!candidates.length) { setTmStatus('No upcoming matches in next 48h (NS with future kickoff).', 'err'); return; }
+
+      // estimate calls
+      let oddsCalls = 0; let predCalls = 0;
+      const oddsNeeded = [];
+      candidates.forEach(m => {
+        const fid = fixtureIdFromMatchId(m.id);
+        const cached = readCachedSlipOdds(fid);
+        if (!(cached && Array.isArray(cached.markets))) { oddsCalls++; oddsNeeded.push(m); }
+      });
+      // prediction calls unknown until ranked, but cap by 8 and cached
+      const predEstimateMax = Math.min(8, candidates.length);
+      const budget = getApiBudget();
+      const estTotal = oddsCalls + predEstimateMax;
+      if (budget.used + oddsCalls > 90) {
+        setTmStatus(`Budget guard: need ~${oddsCalls} odds calls now, used ${budget.used}/100. Aborting.`, 'err');
+        updateTargetModeUI();
+        return;
+      }
+      const ok = confirm(`Auto Build will scan ${candidates.length} upcoming matches (max 20).\nEstimated API calls now: ${oddsCalls} odds + up to ${predEstimateMax} predictions (cached skipped).\nAPI budget used today: ${budget.used}/100.\nContinue?`);
+      if (!ok) return;
+
+      tmAutoBuildBtn.disabled = true; tmAutoBuildBtn.textContent = 'Building...';
+      setTmStatus('Fetching odds for upcoming matches...', 'busy');
+      tmDebugEl.textContent = 'DEBUG oddsFetched=0 oddsError=none predFetched=0';
+      let oddsFetched = 0; let oddsError = 'none';
+      const legCandidates = []; // for multi
+      const singlesPool = [];
+
+      for (const match of candidates) {
+        const fid = fixtureIdFromMatchId(match.id);
+        let parsedMarkets = null;
+        const cached = readCachedSlipOdds(fid);
+        if (cached && Array.isArray(cached.rawMarketsForTarget)) {
+          parsedMarkets = cached.rawMarketsForTarget;
+          slipOddsState.byId[fid] = { status:'cached', ...cached };
+        } else {
+          try {
+            const apiKey = getLiveModule()?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
+            if (!apiKey) throw new Error('No API key');
+            const json = await fetchJsonDirect('https://v3.football.api-sports.io/odds?fixture=' + encodeURIComponent(fid), { 'x-apisports-key': apiKey }, 20000);
+            const parsedForSlip = normalizeSlipOddsPayload(json?.response || json);
+            parsedMarkets = parseTargetOdds(json?.response || json);
+            const payload = { ...parsedForSlip, rawMarketsForTarget: parsedMarkets, fetchedAt: new Date().toISOString(), fixtureId: fid };
+            writeCachedSlipOdds(fid, payload);
+            slipOddsState.byId[fid] = { status:'ok', ...payload };
+            oddsFetched++;
+          } catch (e) {
+            oddsError = e?.message || String(e);
+            slipOddsState.byId[fid] = { status:'error', error: oddsError, markets: [] };
+            continue;
+          }
+        }
+
+        (parsedMarkets || []).forEach(item => {
+          const entry = { ...item, matchId: String(match.id), fixtureId: fid, matchName: `${match.home?.name || 'Home'} vs ${match.away?.name || 'Away'}`, kickoff: match.kickoff || match.liveData?.kickoff || null, kickoffTs: getMatchKickoffTs(match), league: getMatchLeagueName(match), status: match.status || match.liveData?.status || 'NS' };
+          // singles odds >= 2.00
+          if (entry.odds >= 2.0) singlesPool.push({ ...entry, type:'single' });
+          // multi legs 1.2-1.6
+          if (entry.odds >= 1.2 && entry.odds <= 1.6) legCandidates.push({ ...entry, type:'leg' });
+        });
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=0`;
+      }
+
+      // rank singles by fair prob desc, unders first in tie break
+      singlesPool.sort((a,b)=> (b.fairProb - a.fairProb) || ((/under/i.test(a.outcome)?1:0) - (/under/i.test(b.outcome)?1:0) ? -1 : 0) || (a.kickoffTs-b.kickoffTs));
+      const topSingles = singlesPool.slice(0,8);
+
+      // predictions for top singles
+      let predFetched = 0; let predError = 'none';
+      for (const item of topSingles) {
+        const fid = item.fixtureId;
+        const predCacheKey = 'valueedge_pred_cache_' + fid;
+        let pred = null;
+        try {
+          const cached = JSON.parse(localStorage.getItem(predCacheKey) || 'null');
+          if (cached && cached.data) { pred = cached.data; }
+        } catch (_) {}
+        if (!pred) {
+          const budgetNow = getApiBudget();
+          if (budgetNow.used >= 100) { predError = 'Budget 100/100 reached'; break; }
+          try {
+            const apiKey = getLiveModule()?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
+            const json = await fetchJsonDirect('https://v3.football.api-sports.io/predictions?fixture=' + encodeURIComponent(fid), { 'x-apisports-key': apiKey }, 20000);
+            pred = normalizePrediction(json?.response || json);
+            try { localStorage.setItem(predCacheKey, JSON.stringify({ data: pred, fetchedAt: new Date().toISOString() })); } catch (_) {}
+            predFetched++;
+          } catch (e) { predError = e?.message || String(e); pred = null; }
+        }
+        const match = getMatchById(item.matchId) || getAllMatches().find(m=>String(m.id)===String(item.matchId));
+        item.prediction = pred;
+        item.predLabel = pred ? [pred.underOver ? ('U/O '+pred.underOver) : '', (pred.percentHome!=null?`H${pred.percentHome}%`:''), (pred.percentDraw!=null?`D${pred.percentDraw}%`:''), (pred.percentAway!=null?`A${pred.percentAway}%`:''), pred.advice || ''].filter(Boolean).join(' · ') : 'No prediction';
+        item.valueTag = predictionSupportsOutcome(pred, item, match);
+        item.stakeNeeded = stakeNeededForTarget(tmState.balance, tmState.target, item.odds);
+        item.payout = item.stakeNeeded != null ? item.stakeNeeded * item.odds : null;
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched}`;
+      }
+
+      // final ranking
+      const rankScore = (tag) => tag === 'VALUE' ? 2 : (tag === 'NEUTRAL' ? 1 : 0);
+      topSingles.sort((a,b)=> (rankScore(b.valueTag)-rankScore(a.valueTag)) || (b.fairProb-a.fairProb) || ((/under/i.test(a.outcome)?1:0) - (/under/i.test(b.outcome)?1:0) ? -1 : 0));
+
+      // build best multi 3-4 legs total >=2.0
+      legCandidates.sort((a,b)=> b.fairProb - a.fairProb);
+      let bestMulti = null;
+      function considerCombo(combo) {
+        const total = combo.reduce((a,x)=>a*x.odds,1);
+        if (total < 2.0) return;
+        const fair = combo.reduce((a,x)=>a*(x.fairProb||0),1);
+        const score = { total, fair, combo };
+        if (!bestMulti || fair > bestMulti.fair || (fair === bestMulti.fair && total > bestMulti.total)) bestMulti = score;
+      }
+      const legs = legCandidates.slice(0,12);
+      for (let i=0;i<legs.length;i++){
+        for (let j=i+1;j<legs.length;j++){
+          for (let k=j+1;k<legs.length;k++){
+            considerCombo([legs[i],legs[j],legs[k]]);
+            for (let l=k+1;l<legs.length;l++) considerCombo([legs[i],legs[j],legs[k],legs[l]]);
+          }
+        }
+      }
+
+      tmLastResults = { singles: topSingles, multi: bestMulti };
+      renderTargetResults();
+      updateSlipOddsDebug();
+      setTmStatus(`Auto Build done. Singles: ${topSingles.length}. Odds fetched: ${oddsFetched}. Predictions fetched: ${predFetched}.`, predError !== 'none' ? 'err' : 'ok');
+      if (oddsError !== 'none' && topSingles.length === 0) setTmStatus('Auto Build finished with odds errors: ' + oddsError, 'err');
+      tmAutoBuildBtn.disabled = false; tmAutoBuildBtn.textContent = 'Auto Build';
+      updateTargetModeUI();
+    }
+
+    function renderTargetResults() {
+      if (!tmResultsEl) return;
+      const { singles, multi } = tmLastResults || { singles:[], multi:null };
+      if (!singles.length && !multi) { tmResultsEl.innerHTML = '<div class="tiny-note">No results yet. Run Auto Build.</div>'; return; }
+      const multiHtml = multi ? `
+        <div class="slip-item" style="border-color:rgba(25,195,125,0.25);">
+          <div class="slip-item-title">Best Multi (${multi.combo.length} legs)</div>
+          <div class="slip-item-meta">Combined odds ${multi.total.toFixed(2)} · Combined fair ${(multi.fair*100).toFixed(2)}%</div>
+          <div class="slip-item-meta" style="margin-top:6px;">${multi.combo.map(l => `${escapeHtml(l.matchName)} — ${escapeHtml(l.marketLabel || l.outcome)} ${escapeHtml(l.outcome)} @ ${Number(l.odds).toFixed(2)}`).join('<br>')}</div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="slip-btn" id="tmAddMultiSlipBtn">Add Multi Legs to Slip</button>
+          </div>
+        </div>` : '';
+
+      const singlesHtml = singles.map((s, idx) => {
+        const tagColor = s.valueTag === 'VALUE' ? '#8ef0c1' : (s.valueTag === 'AGAINST' ? '#f4b4b4' : '#d6dde5');
+        const need = stakeNeededForTarget(tmState.balance, tmState.target, s.odds);
+        const payout = (need != null) ? need * Number(s.odds || 0) : null;
+        return `
+          <div class="slip-item">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+              <div>
+                <div class="slip-item-title">${escapeHtml(s.matchName)}</div>
+                <div class="slip-item-meta">${escapeHtml(s.league)} · ${escapeHtml(formatKickoff({kickoff:s.kickoff}))}</div>
+              </div>
+              <span style="font-size:11px;font-weight:700;color:${tagColor};border:1px solid rgba(255,255,255,0.12);padding:4px 8px;border-radius:999px;">${escapeHtml(s.valueTag || 'NEUTRAL')}</span>
+            </div>
+            <div class="slip-item-odds" style="margin-top:8px;">${escapeHtml(s.marketLabel || s.market)}: ${escapeHtml(s.outcome)} @ ${Number(s.odds).toFixed(2)} · Fair ${(Number(s.fairProb)*100).toFixed(1)}%</div>
+            <div class="slip-item-meta" style="margin-top:6px;">Prediction: ${escapeHtml(s.predLabel || 'No prediction')}</div>
+            <div class="slip-item-meta" style="margin-top:6px;">Stake to hit target: ${need == null ? 'N/A' : ('R ' + need.toFixed(2))} · Payout: ${payout == null ? 'N/A' : ('R ' + payout.toFixed(2))}</div>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="slip-btn" data-tm-add-slip="${idx}">Add to Slip</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      tmResultsEl.innerHTML = multiHtml + (singlesHtml || '<div class="tiny-note">No singles found (need odds >= 2.00).</div>');
+      tmResultsEl.querySelectorAll('[data-tm-add-slip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.getAttribute('data-tm-add-slip'));
+          const s = (tmLastResults?.singles || [])[i];
+          if (!s) return;
+          slipIds.add(String(s.matchId));
+          saveSlipIds();
+          slipSelections[String(s.matchId)] = { marketKey: s.market, marketLabel: s.marketLabel || s.market, outcomeLabel: s.outcome, odds: s.odds, implied: s.implied || (1/s.odds) };
+          saveSlipSelections();
+          addPickLog({ date: todayKeyLocal(), match: s.matchName, market: s.marketLabel || s.market, outcome: s.outcome, odds: s.odds, stakeNeeded: s.stakeNeeded });
+          updateSlipBarUI();
+          renderMatches();
+          showToast('Added to slip + logged');
+        });
+      });
+      tmResultsEl.querySelector('#tmAddMultiSlipBtn')?.addEventListener('click', () => {
+        const multi = tmLastResults?.multi;
+        if (!multi) return;
+        multi.combo.forEach(s => {
+          slipIds.add(String(s.matchId));
+          slipSelections[String(s.matchId)] = { marketKey: s.market, marketLabel: s.marketLabel || s.market, outcomeLabel: s.outcome, odds: s.odds, implied: s.implied || (1/s.odds) };
+          addPickLog({ date: todayKeyLocal(), match: s.matchName, market: s.marketLabel || s.market, outcome: s.outcome, odds: s.odds, stakeNeeded: null });
+        });
+        saveSlipIds(); saveSlipSelections(); updateSlipBarUI(); renderMatches(); showToast('Multi legs added to slip');
+      });
+    }
+
+    function bindTargetModeEvents() {
+      const onChange = () => {
+        tmState.balance = parseFloat(tmBalanceEl?.value || '0') || 0;
+        tmState.target = parseFloat(tmTargetEl?.value || '0') || 0;
+        tmState.wagerRemaining = parseFloat(tmWagerRemainingEl?.value || '0') || 0;
+        tmState.deadline = tmDeadlineEl?.value || tmState.deadline;
+        saveTargetMode();
+        updateTargetModeUI();
+        renderTargetResults();
+      };
+      tmBalanceEl?.addEventListener('input', onChange);
+      tmTargetEl?.addEventListener('input', onChange);
+      tmWagerRemainingEl?.addEventListener('input', onChange);
+      tmDeadlineEl?.addEventListener('change', onChange);
+      tmRefOddsEl?.addEventListener('input', onChange);
+      tmAutoBuildBtn?.addEventListener('click', () => { runAutoBuildTargetMode().catch(e => { setTmStatus('Auto Build failed: ' + (e?.message||String(e)), 'err'); tmAutoBuildBtn.disabled=false; tmAutoBuildBtn.textContent='Auto Build'; }); });
+      tmClearLogBtn?.addEventListener('click', () => { savePickLog([]); renderPickLog(); showToast('Pick log cleared'); });
+    }
+
     // Back / rescan
     backBtn.addEventListener('click', showHome);
     settingsBackBtn?.addEventListener('click', showHome);
@@ -5209,6 +5692,9 @@
       syncFilterControls();
       syncSettingsUI();
       updateSlipBarUI();
+      bindTargetModeEvents();
+      updateTargetModeUI();
+      renderPickLog();
 
       // Sync status immediately on load from single source of truth.
       syncLiveStatusUI();
