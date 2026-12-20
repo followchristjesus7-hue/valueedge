@@ -2003,6 +2003,20 @@
           <span class="league-avg-pill">API budget: <strong id="tmApiBudget" style="margin-left:6px;color:var(--text);">Used today 0/100</strong></span>
         </div>
         <div class="tiny-note" id="tmBudgetWarn" style="margin-top:8px;color:#f5dea0;display:none;"></div>
+        <div class="toggle-line" style="margin-top:10px;">
+          <div>
+            <label for="tmTopLeaguesToggle">Top leagues only</label>
+            <p>Restrict Auto Build to the approved top-league whitelist.</p>
+          </div>
+          <input id="tmTopLeaguesToggle" class="toggle" type="checkbox" checked>
+        </div>
+        <div class="toggle-line" style="margin-top:6px;">
+          <div>
+            <label for="tmPslToggle">Include PSL (288)</label>
+            <p>Separate switch for South Africa's PSL league ID 288.</p>
+          </div>
+          <input id="tmPslToggle" class="toggle" type="checkbox">
+        </div>
         <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;align-items:end;">
           <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Reference odds (live stake calc)
             <input id="tmRefOdds" type="number" min="1.01" step="0.01" inputmode="decimal" value="2.00" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;max-width:180px;">
@@ -2014,7 +2028,7 @@
           <button type="button" class="btn-secondary" id="tmClearLogBtn" style="pointer-events:auto;">Clear Pick Log</button>
         </div>
         <div id="tmStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Target mode ready.</div>
-        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG scan=1h-8h scanned=0 oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
+        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG scan=1h-48h topFound=0 scanned=0 topOnly=on psl=off oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
         <div id="tmResults" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;"></div>
         <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Pick Log</div>
@@ -2562,6 +2576,8 @@
     const tmBudgetWarnEl = document.getElementById('tmBudgetWarn');
     const tmAutoBuildBtn = document.getElementById('tmAutoBuildBtn');
     const tmClearLogBtn = document.getElementById('tmClearLogBtn');
+    const tmTopLeaguesToggle = document.getElementById('tmTopLeaguesToggle');
+    const tmPslToggle = document.getElementById('tmPslToggle');
     const tmStatusEl = document.getElementById('tmStatus');
     const tmDebugEl = document.getElementById('tmDebug');
     const tmResultsEl = document.getElementById('tmResults');
@@ -3123,10 +3139,12 @@
           balance: Number.isFinite(Number(obj.balance)) ? Number(obj.balance) : 185,
           target: Number.isFinite(Number(obj.target)) ? Number(obj.target) : 300,
           wagerRemaining: Number.isFinite(Number(obj.wagerRemaining)) ? Number(obj.wagerRemaining) : 20,
-          deadline: typeof obj.deadline === 'string' && obj.deadline ? obj.deadline : '2026-12-23'
+          deadline: typeof obj.deadline === 'string' && obj.deadline ? obj.deadline : '2026-12-23',
+          topLeaguesOnly: obj.topLeaguesOnly !== false,
+          pslEnabled: obj.pslEnabled === true
         };
       } catch (_) {
-        return { balance:185, target:300, wagerRemaining:20, deadline:'2026-12-23' };
+        return { balance:185, target:300, wagerRemaining:20, deadline:'2026-12-23', topLeaguesOnly:true, pslEnabled:false };
       }
     }
     function saveTargetMode() { try { localStorage.setItem(TM_KEY, JSON.stringify(tmState)); } catch (_) {} }
@@ -3173,6 +3191,8 @@
       if (tmTargetEl && document.activeElement !== tmTargetEl) tmTargetEl.value = String(tmState.target ?? 300);
       if (tmWagerRemainingEl && document.activeElement !== tmWagerRemainingEl) tmWagerRemainingEl.value = String(tmState.wagerRemaining ?? 20);
       if (tmDeadlineEl && document.activeElement !== tmDeadlineEl) tmDeadlineEl.value = tmState.deadline || '2026-12-23';
+      if (tmTopLeaguesToggle && document.activeElement !== tmTopLeaguesToggle) tmTopLeaguesToggle.checked = tmState.topLeaguesOnly !== false;
+      if (tmPslToggle && document.activeElement !== tmPslToggle) tmPslToggle.checked = tmState.pslEnabled === true;
       const need = Math.max(0, Number(tmState.target || 0) - Number(tmState.balance || 0));
       if (tmDaysLeftEl) tmDaysLeftEl.textContent = String(daysLeftUntil(tmState.deadline));
       if (tmNeedEl) tmNeedEl.textContent = 'R ' + need.toFixed(2);
@@ -3203,6 +3223,8 @@
         </div>`).join('');
     }
 
+    const TOP_LEAGUE_API_IDS = new Set([39, 78, 140, 135, 61, 71, 144, 94, 128, 40]);
+    const PSL_API_LEAGUE_ID = 288;
     function isUpcomingForTarget(match) {
       const status = String(match?.status || match?.liveData?.status || '').toUpperCase();
       const ts = Date.parse(match?.kickoff || match?.liveData?.kickoff || '');
@@ -3210,13 +3232,47 @@
       const now = Date.now();
       return (status === 'NS' || status === 'UPCOMING' || status === 'NOT STARTED' || status === '')
         && ts >= (now + 60*60*1000)
-        && ts <= (now + 8*60*60*1000);
+        && ts <= (now + 48*60*60*1000);
+    }
+    function getMatchLeagueApiId(match) {
+      const ids = [
+        match?.leagueApiId,
+        match?.leagueId,
+        match?.league?.id,
+        match?.liveData?.leagueApiId,
+        match?.liveData?.leagueId,
+        match?.liveData?.league?.id
+      ];
+      for (const raw of ids) {
+        const text = String(raw ?? '').trim();
+        if (!text) continue;
+        if (/^\d+$/.test(text)) return Number(text);
+        const suffix = text.match(/(\d+)$/);
+        if (suffix) return Number(suffix[1]);
+      }
+      return null;
+    }
+    function getTargetLeagueName(match) {
+      return String(getMatchLeagueName(match) || match?.leagueName || match?.liveData?.leagueName || '');
+    }
+    function isExcludedLeagueByName(match) {
+      const name = getTargetLeagueName(match);
+      return /\b(women|womens|women's|ladies|youth|youths|reserve|reserves|u19|u21|under[- ]?19|under[- ]?21)\b/i.test(name);
+    }
+    function isAllowedTopLeagueMatch(match) {
+      if (isExcludedLeagueByName(match)) return false;
+      const apiId = getMatchLeagueApiId(match);
+      if (apiId === PSL_API_LEAGUE_ID) return tmState.pslEnabled === true;
+      if (tmState.topLeaguesOnly === false) return true;
+      return apiId != null && TOP_LEAGUE_API_IDS.has(apiId);
+    }
+    function getTopLeagueUpcomingMatches() {
+      return getAllMatches()
+        .filter(match => isUpcomingForTarget(match) && isAllowedTopLeagueMatch(match))
+        .sort((a,b)=>getMatchKickoffTs(a)-getMatchKickoffTs(b));
     }
     function getTargetCandidates() {
-      return getAllMatches()
-        .filter(isUpcomingForTarget)
-        .sort((a,b)=>getMatchKickoffTs(a)-getMatchKickoffTs(b))
-        .slice(0,15);
+      return getTopLeagueUpcomingMatches().slice(0,15);
     }
     function parseOuLineAndSide(item) {
       const m = String(item?.outcome || '').match(/^(Over|Under)\s+(\d+(?:\.\d+)?)$/i);
@@ -3244,8 +3300,8 @@
     function compareSinglesByFair(a, b) {
       const fa = Number.isFinite(a?.fairProb) ? Number(a.fairProb) : 0;
       const fb = Number.isFinite(b?.fairProb) ? Number(b.fairProb) : 0;
-      // Fair % is primary. Market priority is only a tie-break within 2 percentage points.
-      if (Math.abs(fa - fb) > 0.02) return fb - fa;
+      // Fair % is primary. Market priority only breaks exact fair-probability ties.
+      if (Math.abs(fa - fb) > 1e-9) return fb - fa;
       const pa = singlesMarketPriority(a);
       const pb = singlesMarketPriority(b);
       if (pa !== pb) return pa - pb;
@@ -5399,10 +5455,24 @@
     bindSlipModalEvents();
 
     async function runAutoBuildTargetMode() {
-      const candidates = getTargetCandidates();
-      if (!candidates.length) {
-        setTmStatus('No matches in the 1h-8h kickoff scan window (NS with future kickoff).', 'err');
-        tmDebugEl.textContent = 'DEBUG scan=1h-8h scanned=0 oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0';
+      const scanWindow = '1h-48h';
+      const topLeagueUpcoming = getTopLeagueUpcomingMatches();
+      const topFound = topLeagueUpcoming.length;
+      const candidates = topLeagueUpcoming.slice(0,15);
+      const matchesScanned = candidates.length;
+      const topOnlyLabel = tmState.topLeaguesOnly === false ? 'off' : 'on';
+      const pslLabel = tmState.pslEnabled === true ? 'on' : 'off';
+      let oddsFetched = 0; let oddsCached = 0; let oddsError = 'none';
+      let oddsNetworkErrors = 0; let oddsNetworkDisabled = false;
+      let predFetched = 0; let predCached = 0; let predError = 'none'; let predStatus = 'none'; let predErrField = 'none';
+      let predNetworkDisabled = false; let lastPredUrl = 'none';
+      function updateTmDebug() {
+        tmDebugEl.textContent = `DEBUG scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+      }
+      setTmStatus(`Top league upcoming found=${topFound}.`, topFound ? '' : 'err');
+      updateTmDebug();
+      if (!topFound) {
+        setTmStatus('Top league upcoming found=0. No API calls made.', 'err');
         updateTargetModeUI();
         return;
       }
@@ -5421,20 +5491,11 @@
         updateTargetModeUI();
         return;
       }
-      const ok = confirm(`Auto Build will scan ${candidates.length} matches in the 1h-8h kickoff window (max 15).\nEstimated API calls now: ${oddsCalls} odds + up to ${predEstimateMax} predictions (cached skipped).\nAPI budget used today: ${budget.used}/100.\nContinue?`);
+      const ok = confirm(`Top league upcoming found=${topFound}. Auto Build will scan ${matchesScanned} of ${topFound} matches in the 1h-48h kickoff window (max 15).\nEstimated API calls now: ${oddsCalls} odds + up to ${predEstimateMax} predictions (cached skipped).\nAPI budget used today: ${budget.used}/100.\nContinue?`);
       if (!ok) return;
 
       tmAutoBuildBtn.disabled = true; tmAutoBuildBtn.textContent = 'Building...';
-      setTmStatus(`Fetching odds for ${candidates.length} matches in the 1h-8h window...`, 'busy');
-      const scanWindow = '1h-8h';
-      const matchesScanned = candidates.length;
-      let oddsFetched = 0; let oddsCached = 0; let oddsError = 'none';
-      let oddsNetworkErrors = 0; let oddsNetworkDisabled = false;
-      let predFetched = 0; let predCached = 0; let predError = 'none'; let predStatus = 'none'; let predErrField = 'none';
-      let predNetworkDisabled = false; let lastPredUrl = 'none';
-      function updateTmDebug() {
-        tmDebugEl.textContent = `DEBUG scan=${scanWindow} scanned=${matchesScanned} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
-      }
+      setTmStatus(`Top league upcoming found=${topFound}. Fetching odds for ${matchesScanned} matches in the 1h-48h window...`, 'busy');
       updateTmDebug();
       const legCandidates = []; // for multi
       const singlesPool = [];
@@ -5645,7 +5706,7 @@
       renderTargetResults();
       updateSlipOddsDebug();
       const pausedNote = (oddsNetworkDisabled || predNetworkDisabled) ? ' Network pauses active (see DEBUG).' : '';
-      setTmStatus(`Auto Build done (scan ${scanWindow}, scanned ${matchesScanned}). Singles: ${topSingles.length}. Odds fetched: ${oddsFetched}. Predictions fetched: ${predFetched}.${pausedNote}`, (predError !== 'none' || predNetworkDisabled || oddsNetworkDisabled) ? 'err' : 'ok');
+      setTmStatus(`Auto Build done (scan ${scanWindow}, topFound=${topFound}, scanned ${matchesScanned}). Singles: ${topSingles.length}. Odds fetched: ${oddsFetched}. Predictions fetched: ${predFetched}.${pausedNote}`, (predError !== 'none' || predNetworkDisabled || oddsNetworkDisabled) ? 'err' : 'ok');
       if (oddsError !== 'none' && topSingles.length === 0) setTmStatus('Auto Build finished with odds errors: ' + oddsError, 'err');
       updateTmDebug();
       tmAutoBuildBtn.disabled = false; tmAutoBuildBtn.textContent = 'Auto Build';
@@ -5727,6 +5788,16 @@
       tmWagerRemainingEl?.addEventListener('input', onChange);
       tmDeadlineEl?.addEventListener('change', onChange);
       tmRefOddsEl?.addEventListener('input', onChange);
+      tmTopLeaguesToggle?.addEventListener('change', () => {
+        tmState.topLeaguesOnly = tmTopLeaguesToggle.checked;
+        saveTargetMode();
+        updateTargetModeUI();
+      });
+      tmPslToggle?.addEventListener('change', () => {
+        tmState.pslEnabled = tmPslToggle.checked;
+        saveTargetMode();
+        updateTargetModeUI();
+      });
       tmAutoBuildBtn?.addEventListener('click', () => { runAutoBuildTargetMode().catch(e => { setTmStatus('Auto Build failed: ' + (e?.message||String(e)), 'err'); tmAutoBuildBtn.disabled=false; tmAutoBuildBtn.textContent='Auto Build'; }); });
       tmClearLogBtn?.addEventListener('click', () => { savePickLog([]); renderPickLog(); showToast('Pick log cleared'); });
     }
