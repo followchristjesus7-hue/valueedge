@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3008">
+  <link rel="manifest" href="manifest.json?v=3009">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1018,6 +1018,9 @@
     .slip-item-title{font-size:13px;font-weight:700;color:var(--text);line-height:1.35;}.slip-item-meta{font-size:11px;color:var(--text-muted);margin-top:4px;line-height:1.45;}.slip-item-odds{font-size:12px;color:#9ee7c4;margin-top:6px;font-weight:600;}
     .slip-summary{border-top:1px solid rgba(255,255,255,0.08);margin-top:10px;padding-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
     .slip-total{font-size:13px;color:var(--text-muted);}.slip-total strong{color:var(--text);}.slip-actions{display:flex;gap:8px;flex-wrap:wrap;}
+    .slip-outcome-btn{border:1px solid rgba(255,255,255,0.10);background:rgba(255,255,255,0.03);color:var(--text);padding:8px 10px;border-radius:10px;font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:84px;}
+    .slip-outcome-btn.active{background:rgba(25,195,125,0.14);border-color:rgba(25,195,125,0.35);color:#d9fff0;}
+    .slip-outcome-btn:active{transform:translateY(1px);}
     @media (max-width:520px){.slip-bar{left:8px;right:8px;padding:9px 10px;}.slip-btn{padding:9px 8px;}.scroll-fab-wrap{right:10px;bottom:calc(138px + env(safe-area-inset-bottom));}}
 
     /* ===== Results screen ===== */
@@ -2280,22 +2283,55 @@
         </div>
         <button type="button" class="slip-close" id="closeSlipModalBtn" aria-label="Close">✕</button>
       </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px;">
+        <button type="button" class="slip-btn primary" id="fetchSlipOddsBtn">Fetch Odds</button>
+        <span class="tiny-note" id="slipOddsStatus" style="margin:0;">Odds: not fetched</span>
+      </div>
+      <div class="tiny-note" id="slipOddsDebug" style="margin:0 0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG oddsFetched=0 oddsError=none</div>
       <div class="slip-list" id="slipList"></div>
-      <div class="slip-summary">
-        <div class="slip-total">Combined odds: <strong id="slipCombinedOdds">N/A</strong></div>
+      <div class="slip-summary" style="align-items:flex-start;">
+        <div style="display:flex;flex-direction:column;gap:8px;min-width:240px;flex:1;">
+          <div class="slip-total">Combined odds: <strong id="slipCombinedOdds">N/A</strong></div>
+          <div class="tiny-note" id="slipStakeWarn" style="margin:0;color:#f5dea0;display:none;"></div>
+        </div>
         <div class="slip-actions">
           <button type="button" class="slip-btn primary" id="copySlipBtn">Copy Slip</button>
           <button type="button" class="slip-btn" id="closeSlipModalBtn2">Close</button>
         </div>
       </div>
+      <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+        <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Bankroll & Staking</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;">
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Bankroll (R)
+            <input id="slipBankrollInput" type="number" min="0" step="1" inputmode="decimal" placeholder="1000" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Risk profile
+            <select id="slipRiskProfile" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+              <option value="safe">Safe (1%)</option>
+              <option value="balanced" selected>Balanced (2.5%)</option>
+              <option value="aggressive">Aggressive (5%)</option>
+            </select>
+          </label>
+          <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Manual stake (R, optional)
+            <input id="slipManualStakeInput" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Overrides suggestion" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:10px;border-radius:10px;">
+          </label>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:10px;">
+          <div class="slip-item"><div class="slip-item-meta">Suggested stake</div><div class="slip-item-title" id="slipSuggestedStake">R 0.00</div></div>
+          <div class="slip-item"><div class="slip-item-meta">Actual stake used</div><div class="slip-item-title" id="slipActualStake">R 0.00</div></div>
+          <div class="slip-item"><div class="slip-item-meta">Potential payout</div><div class="slip-item-title" id="slipPotentialPayout">R 0.00</div></div>
+          <div class="slip-item"><div class="slip-item-meta">Potential profit</div><div class="slip-item-title" id="slipPotentialProfit">R 0.00</div></div>
+        </div>
+        <div class="tiny-note" style="margin-top:8px;">Stake suggestion = bankroll × risk% (Safe 1%, Balanced 2.5%, Aggressive 5%), capped to bankroll; halved if combined odds &gt; 3, quartered if &gt; 6. Manual stake overrides.</div>
+      </div>
     </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3008"></script>
-  <script src="live-data.js?v=3008"></script>
-  <script src="teams.js?v=3008"></script>
-  <script src="smart-picks.js?v=3008"></script>
+  <script src="logos.js?v=3009"></script>
+  <script src="live-data.js?v=3009"></script>
+  <script src="teams.js?v=3009"></script>
+  <script src="smart-picks.js?v=3009"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2451,7 +2487,12 @@
     let renderLimit = 50;
     const RENDER_STEP = 50;
     const SLIP_KEY = 'valueedge_slip_v1';
+    const SLIP_SELECTIONS_KEY = 'valueedge_slip_selections_v1';
+    const SLIP_BANKROLL_KEY = 'valueedge_slip_bankroll_v1';
+    const SLIP_RISK_KEY = 'valueedge_slip_risk_v1';
     let slipIds = loadSlipIds();
+    let slipSelections = loadSlipSelections();
+    let slipOddsState = { fetched: 0, error: 'none', byId: {} };
 
     // -----------------------------
     // Elements
@@ -2476,6 +2517,18 @@
     const copySlipBtn = document.getElementById('copySlipBtn');
     const closeSlipModalBtn = document.getElementById('closeSlipModalBtn');
     const closeSlipModalBtn2 = document.getElementById('closeSlipModalBtn2');
+
+    const fetchSlipOddsBtn = document.getElementById('fetchSlipOddsBtn');
+    const slipOddsStatus = document.getElementById('slipOddsStatus');
+    const slipOddsDebug = document.getElementById('slipOddsDebug');
+    const slipBankrollInput = document.getElementById('slipBankrollInput');
+    const slipRiskProfile = document.getElementById('slipRiskProfile');
+    const slipManualStakeInput = document.getElementById('slipManualStakeInput');
+    const slipSuggestedStakeEl = document.getElementById('slipSuggestedStake');
+    const slipActualStakeEl = document.getElementById('slipActualStake');
+    const slipPotentialPayoutEl = document.getElementById('slipPotentialPayout');
+    const slipPotentialProfitEl = document.getElementById('slipPotentialProfit');
+    const slipStakeWarnEl = document.getElementById('slipStakeWarn');
     const smartPicksSection = document.getElementById('smart-picks-section');
     const smartPicksCount = document.getElementById('smartPicksCount');
     const apiFootballStatusPill = document.getElementById('apiFootballStatusPill');
@@ -2602,10 +2655,125 @@
       }
       return String(raw || match?.time || 'TBD');
     }
+    function loadSlipSelections() {
+      try { const raw = localStorage.getItem(SLIP_SELECTIONS_KEY); const obj = raw ? JSON.parse(raw) : {}; return (obj && typeof obj === 'object') ? obj : {}; } catch (_) { return {}; }
+    }
+    function saveSlipSelections() { try { localStorage.setItem(SLIP_SELECTIONS_KEY, JSON.stringify(slipSelections || {})); } catch (_) {} }
+    function getSlipBankroll() { try { const v = parseFloat(localStorage.getItem(SLIP_BANKROLL_KEY) || ''); return Number.isFinite(v) && v >= 0 ? v : 1000; } catch (_) { return 1000; } }
+    function setSlipBankroll(v) { try { localStorage.setItem(SLIP_BANKROLL_KEY, String(v)); } catch (_) {} }
+    function getSlipRisk() { try { const v = localStorage.getItem(SLIP_RISK_KEY) || 'balanced'; return ['safe','balanced','aggressive'].includes(v) ? v : 'balanced'; } catch (_) { return 'balanced'; } }
+    function setSlipRisk(v) { try { localStorage.setItem(SLIP_RISK_KEY, v); } catch (_) {} }
+
+    function fixtureIdFromMatchId(id) {
+      const s = String(id || '').trim();
+      const m = s.match(/(\d+)/);
+      return m ? m[1] : s;
+    }
+    function slipOddsCacheKey(fixtureId) { return 'valueedge_odds_cache_' + String(fixtureId); }
+    function readCachedSlipOdds(fixtureId) {
+      try { const raw = localStorage.getItem(slipOddsCacheKey(fixtureId)); return raw ? JSON.parse(raw) : null; } catch (_) { return null; }
+    }
+    function writeCachedSlipOdds(fixtureId, data) {
+      try { localStorage.setItem(slipOddsCacheKey(fixtureId), JSON.stringify(data)); } catch (_) {}
+    }
+    function isMatchStartedOrFinished(match) {
+      const status = String(match?.status || match?.liveData?.status || '').toLowerCase();
+      if (status.includes('live') || status.includes('finished') || status.includes('ft') || status.includes('started')) return true;
+      const ts = Date.parse(match?.kickoff || match?.liveData?.kickoff || '');
+      return Number.isFinite(ts) ? ts <= Date.now() : false;
+    }
+
+    function normalizeSlipOddsPayload(raw) {
+      // API-Football /odds response: [{bookmakers:[{bets:[{name,values:[{value,odd}]}]}]}]
+      const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
+      const bookmakers = Array.isArray(root?.bookmakers) ? root.bookmakers : [];
+      // pick first bookmaker with bets
+      const bm = bookmakers.find(b => Array.isArray(b?.bets) && b.bets.length) || bookmakers[0] || null;
+      const bets = Array.isArray(bm?.bets) ? bm.bets : [];
+      const byName = (name) => bets.find(b => String(b?.name || '').toLowerCase() === name.toLowerCase());
+      const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
+
+      const markets = [];
+      const pushMarket = (key, label, values) => {
+        const outcomes = (values || []).map(v => {
+          const odd = parseFloat(String(v?.odd ?? v?.price ?? ''));
+          const value = String(v?.value ?? v?.name ?? '').trim();
+          if (!value || !Number.isFinite(odd) || odd <= 1) return null;
+          return { label: value, odds: odd, implied: 1 / odd };
+        }).filter(Boolean);
+        if (outcomes.length) markets.push({ key, label, outcomes });
+      };
+
+      const mw = byName('Match Winner') || findName(/match winner|1x2|home\/away|winner/);
+      if (mw) pushMarket('1x2', 'Match Winner (1X2)', mw.values);
+
+      const dc = byName('Double Chance') || findName(/double chance/);
+      if (dc) pushMarket('double_chance', 'Double Chance', dc.values);
+
+      const ou = (bets.filter(b => /over\/under/i.test(String(b?.name || ''))).find(b => Array.isArray(b?.values) && b.values.some(v => String(v?.value||'').includes('2.5'))) || byName('Goals Over/Under') || findName(/over\/under/));
+      if (ou) {
+        const vals = (ou.values || []).filter(v => /2\.5/.test(String(v?.value || '')));
+        pushMarket('ou25', 'Over/Under 2.5', vals.length ? vals : ou.values);
+      }
+
+      const btts = byName('Both Teams Score') || findName(/both teams (to )?score|btts/);
+      if (btts) pushMarket('btts', 'Both Teams Score', btts.values);
+
+      const dnb = byName('Draw No Bet') || findName(/draw no bet/);
+      if (dnb) pushMarket('dnb', 'Draw No Bet', dnb.values);
+
+      return { bookmaker: bm?.name || '', markets, rawBookmakerCount: bookmakers.length };
+    }
+
+    function getSlipOddsForMatch(match) {
+      const fid = fixtureIdFromMatchId(match?.id);
+      if (slipOddsState.byId[fid]) return slipOddsState.byId[fid];
+      const cached = readCachedSlipOdds(fid);
+      if (cached && Array.isArray(cached.markets)) {
+        slipOddsState.byId[fid] = { status: 'cached', ...cached };
+        return slipOddsState.byId[fid];
+      }
+      return { status: 'idle', markets: [] };
+    }
+
+    function getDefaultSlipSelection(match, oddsData) {
+      const markets = Array.isArray(oddsData?.markets) ? oddsData.markets : [];
+      let best = null;
+      markets.forEach(market => {
+        (market.outcomes || []).forEach(out => {
+          if (!best || out.implied > best.implied) {
+            best = { marketKey: market.key, marketLabel: market.label, outcomeLabel: out.label, odds: out.odds, implied: out.implied };
+          }
+        });
+      });
+      return best;
+    }
+
+    function ensureSlipSelection(match) {
+      const id = String(match?.id || '');
+      if (!id) return null;
+      const oddsData = getSlipOddsForMatch(match);
+      const markets = Array.isArray(oddsData?.markets) ? oddsData.markets : [];
+      if (!markets.length) { delete slipSelections[id]; return null; }
+      const cur = slipSelections[id];
+      const found = cur && markets.find(m => m.key === cur.marketKey)?.outcomes?.find(o => o.label === cur.outcomeLabel && Number(o.odds) > 1);
+      if (found) {
+        slipSelections[id] = { marketKey: cur.marketKey, marketLabel: markets.find(m=>m.key===cur.marketKey)?.label || cur.marketLabel, outcomeLabel: found.label, odds: found.odds, implied: found.implied };
+        saveSlipSelections();
+        return slipSelections[id];
+      }
+      const def = getDefaultSlipSelection(match, oddsData);
+      if (def) { slipSelections[id] = def; saveSlipSelections(); }
+      return slipSelections[id] || null;
+    }
+
     function getModelFairOddsForMatch(match) {
+      const sel = ensureSlipSelection(match);
+      if (sel && Number.isFinite(sel.odds) && sel.odds > 1) {
+        return { label: `${sel.marketLabel}: ${sel.outcomeLabel}`, fairOdds: sel.odds, marketOdds: sel.odds, selection: sel };
+      }
       const bets = Array.isArray(match?.bets) ? match.bets : [];
       if (!bets.length) return null;
-      // If odds/prob are present (Smart Picks logic uses these), compute fair odds from prob.
       const withProb = bets
         .map(b => ({ b, prob: Number(b?.prob), odds: Number(b?.odds) }))
         .filter(x => Number.isFinite(x.prob) && x.prob > 0 && x.prob < 1);
@@ -2613,7 +2781,60 @@
       withProb.sort((a,b) => (Number.isFinite(b.odds) ? b.odds : 0) - (Number.isFinite(a.odds) ? a.odds : 0) || b.prob - a.prob);
       const pick = withProb[0];
       const fair = 1 / pick.prob;
-      return { label: String(pick.b?.pick || pick.b?.market || 'Model pick'), fairOdds: fair, marketOdds: Number.isFinite(pick.odds) ? pick.odds : null };
+      return { label: String(pick.b?.pick || pick.b?.market || 'Model pick'), fairOdds: fair, marketOdds: Number.isFinite(pick.odds) ? pick.odds : null, selection: null };
+    }
+
+    function updateSlipOddsDebug() {
+      if (slipOddsDebug) slipOddsDebug.textContent = 'DEBUG oddsFetched=' + (slipOddsState.fetched || 0) + ' oddsError=' + (slipOddsState.error || 'none');
+      if (slipOddsStatus) slipOddsStatus.textContent = 'Odds fetched for ' + (slipOddsState.fetched || 0) + ' leg(s)';
+    }
+
+    async function fetchSlipOddsForSelected() {
+      const items = getSlipMatches().slice(0, 10);
+      let fetched = 0;
+      let lastErr = 'none';
+      if (!items.length) { slipOddsState.fetched = 0; slipOddsState.error = 'none'; updateSlipOddsDebug(); renderSlipModal(); return; }
+      if (fetchSlipOddsBtn) { fetchSlipOddsBtn.disabled = true; fetchSlipOddsBtn.textContent = 'Fetching...'; }
+      for (const match of items) {
+        const fid = fixtureIdFromMatchId(match?.id);
+        const cached = readCachedSlipOdds(fid);
+        if (cached && Array.isArray(cached.markets) && cached.markets.length) {
+          slipOddsState.byId[fid] = { status: 'cached', ...cached };
+          fetched++;
+          continue;
+        }
+        try {
+          const mod = getLiveModule();
+          const apiKey = mod?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
+          if (!apiKey) throw new Error('No API key');
+          const res = await fetch('https://v3.football.api-sports.io/odds?fixture=' + encodeURIComponent(fid), {
+            headers: { 'x-apisports-key': apiKey }
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const errs = json?.errors;
+          const hasErr = !!(errs && (Array.isArray(errs) ? errs.length : (typeof errs === 'object' ? Object.keys(errs).length : String(errs).trim())));
+          if (hasErr) {
+            const msg = typeof errs === 'string' ? errs : (Array.isArray(errs) ? String(errs[0]) : String(Object.values(errs)[0] || 'API error'));
+            throw new Error(msg);
+          }
+          const parsed = normalizeSlipOddsPayload(json?.response || json);
+          const payload = { ...parsed, fetchedAt: new Date().toISOString(), fixtureId: fid };
+          writeCachedSlipOdds(fid, payload);
+          slipOddsState.byId[fid] = { status: 'ok', ...payload };
+          if ((parsed.markets || []).length) fetched++; else lastErr = 'No main markets';
+        } catch (e) {
+          lastErr = (e && e.message) ? e.message : String(e);
+          slipOddsState.byId[fid] = { status: 'error', error: lastErr, markets: [] };
+        }
+      }
+      slipOddsState.fetched = fetched;
+      slipOddsState.error = lastErr === 'none' ? 'none' : lastErr;
+      // recompute selections for matches with newly available markets
+      items.forEach(m => ensureSlipSelection(m));
+      updateSlipOddsDebug();
+      renderSlipModal();
+      if (fetchSlipOddsBtn) { fetchSlipOddsBtn.disabled = false; fetchSlipOddsBtn.textContent = 'Fetch Odds'; }
     }
     function updateSlipBarUI() {
       const n = slipIds.size;
@@ -4416,32 +4637,151 @@
     });
 
     // Slip builder
+    function getSlipRiskPct(risk) {
+      if (risk === 'safe') return 0.01;
+      if (risk === 'aggressive') return 0.05;
+      return 0.025;
+    }
+    function computeSlipStake(bankroll, risk, combinedOdds) {
+      const br = Number.isFinite(bankroll) && bankroll > 0 ? bankroll : 0;
+      let stake = br * getSlipRiskPct(risk);
+      stake = Math.min(stake, br);
+      if (Number.isFinite(combinedOdds) && combinedOdds > 6) stake = stake * 0.25;
+      else if (Number.isFinite(combinedOdds) && combinedOdds > 3) stake = stake * 0.5;
+      return Math.max(0, stake);
+    }
+    function getSlipStakeInfo(combinedOdds) {
+      const bankroll = parseFloat(slipBankrollInput?.value ?? getSlipBankroll());
+      const risk = slipRiskProfile?.value || getSlipRisk();
+      const manualRaw = String(slipManualStakeInput?.value ?? '').trim();
+      const manual = manualRaw === '' ? null : parseFloat(manualRaw);
+      const suggested = computeSlipStake(Number.isFinite(bankroll) ? bankroll : 0, risk, combinedOdds);
+      const actual = (manual !== null && Number.isFinite(manual) && manual >= 0) ? manual : suggested;
+      const payout = (Number.isFinite(combinedOdds) && combinedOdds > 0) ? (actual * combinedOdds) : 0;
+      const profit = payout - actual;
+      return { bankroll: Number.isFinite(bankroll)?bankroll:0, risk, suggested, actual, payout, profit, manualUsed: (manual !== null && Number.isFinite(manual) && manual >= 0) };
+    }
+    function renderSlipStaking(combinedOdds) {
+      const info = getSlipStakeInfo(combinedOdds);
+      if (slipSuggestedStakeEl) slipSuggestedStakeEl.textContent = 'R ' + info.suggested.toFixed(2);
+      if (slipActualStakeEl) slipActualStakeEl.textContent = 'R ' + info.actual.toFixed(2) + (info.manualUsed ? ' (manual)' : '');
+      if (slipPotentialPayoutEl) slipPotentialPayoutEl.textContent = 'R ' + info.payout.toFixed(2);
+      if (slipPotentialProfitEl) slipPotentialProfitEl.textContent = 'R ' + info.profit.toFixed(2);
+      if (slipStakeWarnEl) {
+        let warn = '';
+        if (Number.isFinite(combinedOdds) && combinedOdds > 6) warn = 'Combined odds > 6: suggested stake quartered.';
+        else if (Number.isFinite(combinedOdds) && combinedOdds > 3) warn = 'Combined odds > 3: suggested stake halved.';
+        slipStakeWarnEl.style.display = warn ? 'block' : 'none';
+        slipStakeWarnEl.textContent = warn;
+      }
+      return info;
+    }
+
     function renderSlipModal() {
-      const items = getSlipMatches();
-      if (slipModalSub) slipModalSub.textContent = items.length ? (items.length + ' selected match' + (items.length === 1 ? '' : 'es')) : 'No matches selected';
+      const allItems = getSlipMatches();
+      const items = allItems.slice(0, 10);
+      const extra = Math.max(0, allItems.length - items.length);
+      if (slipModalSub) slipModalSub.textContent = items.length ? (items.length + ' selected match' + (items.length === 1 ? '' : 'es') + (extra ? ` (showing 10 of ${allItems.length})` : '')) : 'No matches selected';
+      if (slipBankrollInput && slipBankrollInput.value === '') slipBankrollInput.value = String(getSlipBankroll());
+      if (slipRiskProfile) slipRiskProfile.value = getSlipRisk();
+      updateSlipOddsDebug();
+
       if (slipListEl) {
         if (!items.length) {
           slipListEl.innerHTML = '<div class="slip-item"><div class="slip-item-title">No matches in slip</div><div class="slip-item-meta">Tap “+ Slip” on match cards to add them.</div></div>';
         } else {
           slipListEl.innerHTML = items.map(m => {
+            const id = String(m.id);
+            const fid = fixtureIdFromMatchId(id);
             const league = getMatchLeagueName(m);
             const kickoff = formatKickoff(m);
-            const model = getModelFairOddsForMatch(m);
-            const oddsText = model ? (`${model.label} · Fair odds ${model.fairOdds.toFixed(2)}${model.marketOdds ? (' (mkt ' + model.marketOdds.toFixed(2) + ')') : ''}`) : 'No odds yet';
+            const oddsData = getSlipOddsForMatch(m);
+            const markets = Array.isArray(oddsData?.markets) ? oddsData.markets : [];
+            const sel = ensureSlipSelection(m);
+            const selectedMarket = sel ? markets.find(x => x.key === sel.marketKey) : (markets[0] || null);
+            const status = oddsData?.status || 'idle';
+            const statusText = status === 'cached' ? 'Cached odds' : (status === 'ok' ? 'Odds fetched' : (status === 'error' ? ('Error: ' + (oddsData?.error || 'fetch failed')) : 'Odds not fetched yet'));
+            const started = isMatchStartedOrFinished(m);
+            const warn = started ? '<div style="margin-top:8px;font-size:11px;color:#f5dea0;background:rgba(242,193,78,0.08);border:1px solid rgba(242,193,78,0.18);padding:7px 8px;border-radius:8px;">Started - odds may be stale (still allowed)</div>' : '';
+            const marketOptions = markets.length ? markets.map(mk => `<option value="${escapeHtml(mk.key)}" ${selectedMarket && mk.key===selectedMarket.key ? 'selected' : ''}>${escapeHtml(mk.label)}</option>`).join('') : '<option value="">No main markets yet</option>';
+            const outcomes = selectedMarket?.outcomes || [];
+            const outcomeBtns = outcomes.length ? outcomes.map(o => {
+              const active = sel && sel.marketKey === selectedMarket.key && sel.outcomeLabel === o.label;
+              return `<button type="button" class="slip-outcome-btn ${active ? 'active' : ''}" data-slip-pick="${escapeHtml(id)}" data-market-key="${escapeHtml(selectedMarket.key)}" data-market-label="${escapeHtml(selectedMarket.label)}" data-outcome-label="${escapeHtml(o.label)}" data-outcome-odds="${escapeHtml(String(o.odds))}" data-outcome-implied="${escapeHtml(String(o.implied))}">
+                <span>${escapeHtml(o.label)}</span>
+                <span style="font-weight:700;">${o.odds.toFixed(2)}</span>
+                <span style="opacity:.8;font-size:10px;">${(o.implied*100).toFixed(1)}%</span>
+              </button>`;
+            }).join('') : '<div class="tiny-note" style="margin:0;">No odds yet. Tap Fetch Odds.</div>';
+            const selectedLine = sel ? `${sel.marketLabel}: ${sel.outcomeLabel} @ ${Number(sel.odds).toFixed(2)} (implied ${(Number(sel.implied)*100).toFixed(1)}%)` : 'No selection yet';
             return `
-              <div class="slip-item">
+              <div class="slip-item" data-slip-leg="${escapeHtml(id)}">
                 <div class="slip-item-title">${escapeHtml(m?.home?.name || 'Home')} vs ${escapeHtml(m?.away?.name || 'Away')}</div>
-                <div class="slip-item-meta">${escapeHtml(league)} · ${escapeHtml(kickoff)}</div>
-                <div class="slip-item-odds">${escapeHtml(oddsText)}</div>
+                <div class="slip-item-meta">${escapeHtml(league)} · ${escapeHtml(kickoff)} · Fixture ${escapeHtml(fid)}</div>
+                <div class="slip-item-meta" style="margin-top:6px;color:${status==='error'?'#f4b4b4':'#9aa6b1'};">${escapeHtml(statusText)}</div>
+                ${warn}
+                <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
+                  <label style="font-size:11px;color:var(--text-muted);display:flex;flex-direction:column;gap:6px;">Market
+                    <select class="slip-market-select" data-slip-market="${escapeHtml(id)}" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:9px;border-radius:10px;">${marketOptions}</select>
+                  </label>
+                  <div class="slip-outcomes" style="display:flex;flex-wrap:wrap;gap:8px;">${outcomeBtns}</div>
+                  <div class="slip-item-odds" style="margin-top:0;">Selected: ${escapeHtml(selectedLine)}</div>
+                </div>
               </div>`;
           }).join('');
         }
       }
-      const available = items.map(getModelFairOddsForMatch).filter(Boolean).map(x => x.fairOdds).filter(n => Number.isFinite(n) && n > 1);
-      const combined = available.length ? available.reduce((a,b)=>a*b,1) : null;
-      if (slipCombinedOddsEl) slipCombinedOddsEl.textContent = combined ? (combined.toFixed(2) + (available.length < items.length ? ` (${available.length}/${items.length} legs)` : '')) : 'N/A';
-      return { items, combined, availableCount: available.length };
+
+      const selectedOdds = items.map(m => ensureSlipSelection(m)).filter(Boolean).map(x => Number(x.odds)).filter(n => Number.isFinite(n) && n > 1);
+      const combined = selectedOdds.length ? selectedOdds.reduce((a,b)=>a*b,1) : null;
+      if (slipCombinedOddsEl) slipCombinedOddsEl.textContent = combined ? (combined.toFixed(2) + (selectedOdds.length < items.length ? ` (${selectedOdds.length}/${items.length} legs)` : '')) : 'N/A';
+      const stakeInfo = renderSlipStaking(combined);
+      return { items, combined, availableCount: selectedOdds.length, stakeInfo };
     }
+
+    function bindSlipModalEvents() {
+      slipListEl?.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-slip-market]');
+        if (!sel) return;
+        const matchId = String(sel.getAttribute('data-slip-market') || '');
+        const match = getSlipMatches().find(m => String(m.id) === matchId);
+        if (!match) return;
+        const oddsData = getSlipOddsForMatch(match);
+        const market = (oddsData?.markets || []).find(mk => mk.key === sel.value) || (oddsData?.markets || [])[0];
+        if (!market) return;
+        // pick highest prob outcome in chosen market by default
+        let best = null;
+        (market.outcomes || []).forEach(o => { if (!best || o.implied > best.implied) best = o; });
+        if (best) {
+          slipSelections[matchId] = { marketKey: market.key, marketLabel: market.label, outcomeLabel: best.label, odds: best.odds, implied: best.implied };
+          saveSlipSelections();
+          renderSlipModal();
+        }
+      });
+      slipListEl?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-slip-pick]');
+        if (!btn) return;
+        const matchId = String(btn.getAttribute('data-slip-pick') || '');
+        const marketKey = String(btn.getAttribute('data-market-key') || '');
+        const marketLabel = String(btn.getAttribute('data-market-label') || '');
+        const outcomeLabel = String(btn.getAttribute('data-outcome-label') || '');
+        const odds = parseFloat(btn.getAttribute('data-outcome-odds') || '');
+        const implied = parseFloat(btn.getAttribute('data-outcome-implied') || '');
+        if (!matchId || !marketKey || !outcomeLabel || !Number.isFinite(odds)) return;
+        slipSelections[matchId] = { marketKey, marketLabel, outcomeLabel, odds, implied: Number.isFinite(implied) ? implied : (1/odds) };
+        saveSlipSelections();
+        renderSlipModal();
+      });
+      slipBankrollInput?.addEventListener('input', () => {
+        const v = parseFloat(slipBankrollInput.value || '');
+        if (Number.isFinite(v) && v >= 0) setSlipBankroll(v);
+        renderSlipModal();
+      });
+      slipRiskProfile?.addEventListener('change', () => { setSlipRisk(slipRiskProfile.value || 'balanced'); renderSlipModal(); });
+      slipManualStakeInput?.addEventListener('input', () => { renderSlipModal(); });
+      fetchSlipOddsBtn?.addEventListener('click', () => { fetchSlipOddsForSelected().catch(err => { slipOddsState.error = err?.message || String(err); updateSlipOddsDebug(); renderSlipModal(); }); });
+    }
+
     function openSlipModal() {
       renderSlipModal();
       slipModalOverlay?.classList.add('show');
@@ -4457,16 +4797,19 @@
     slipModalOverlay?.addEventListener('click', (e) => { if (e.target === slipModalOverlay) closeSlipModal(); });
     clearSlipBtn?.addEventListener('click', () => { clearSlip(); showToast('Slip cleared'); });
     copySlipBtn?.addEventListener('click', async () => {
-      const { items, combined, availableCount } = renderSlipModal();
+      const { items, combined, availableCount, stakeInfo } = renderSlipModal();
       if (!items.length) { showToast('No matches in slip'); return; }
       const lines = items.map((m, i) => {
         const league = getMatchLeagueName(m);
         const kickoff = formatKickoff(m);
-        const model = getModelFairOddsForMatch(m);
-        const oddsText = model ? (`${model.label} | Fair odds ${model.fairOdds.toFixed(2)}`) : 'No odds yet';
-        return `${i+1}. ${m?.home?.name || 'Home'} vs ${m?.away?.name || 'Away'} | ${league} | ${kickoff} | ${oddsText}`;
+        const sel = ensureSlipSelection(m);
+        const pickText = sel ? `${sel.marketLabel} | ${sel.outcomeLabel} @ ${Number(sel.odds).toFixed(2)}` : 'No odds yet';
+        return `${i+1}. ${m?.home?.name || 'Home'} vs ${m?.away?.name || 'Away'} | ${league} | ${kickoff} | ${pickText}`;
       });
       lines.push(`Combined odds: ${combined ? combined.toFixed(2) : 'N/A'}${combined && availableCount < items.length ? ` (${availableCount}/${items.length} legs)` : ''}`);
+      lines.push(`Stake: R ${stakeInfo.actual.toFixed(2)}${stakeInfo.manualUsed ? ' (manual)' : ' (suggested)'}`);
+      lines.push(`Potential payout: R ${stakeInfo.payout.toFixed(2)}`);
+      lines.push(`Potential profit: R ${stakeInfo.profit.toFixed(2)}`);
       const text = lines.join('\n');
       try {
         await navigator.clipboard.writeText(text);
@@ -4478,6 +4821,7 @@
         ta.remove();
       }
     });
+    bindSlipModalEvents();
 
     // Back / rescan
     backBtn.addEventListener('click', showHome);
