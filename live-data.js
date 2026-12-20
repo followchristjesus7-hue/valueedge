@@ -29,9 +29,9 @@
   ];
   var STORAGE = {
     apiKey: API_KEY_STORAGE,
-    autoRefresh: 'valueedge_auto_refresh_v1',
+    autoRefresh: 'valueedge_auto_refresh_v2',
     refreshInterval: 'valueedge_refresh_interval',
-    smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v1',
+    smartPickRefreshDefaults: 'valueedge_smart_pick_refresh_defaults_v2',
     apiFootballHealth: 'valueedge_api_football_health_v1',
     lastFetchSuccess: 'lastFetchSuccess',
     lastFetchTime: 'lastFetchTime',
@@ -309,20 +309,30 @@
     return (lastFetchSuccess && age >= 0 && age <= 60 * 60 * 1000) ? 'LIVE' : 'OFFLINE';
   }
 
-  function getAutoRefresh() { return !!read(STORAGE.autoRefresh, true); }
+  function getAutoRefresh() {
+    // v2 default is OFF. Reset old sticky ON state once.
+    try {
+      if (!global.localStorage.getItem('valueedge_auto_refresh_v2_migrated')) {
+        global.localStorage.setItem(STORAGE.autoRefresh, JSON.stringify(false));
+        global.localStorage.setItem('valueedge_auto_refresh_v2_migrated', '1');
+      }
+    } catch (_) {}
+    return !!read(STORAGE.autoRefresh, false);
+  }
   function setAutoRefresh(value) { write(STORAGE.autoRefresh, !!value); return !!value; }
 
   function ensureSmartPickRefreshDefaults() {
+    // Manual-only refresh policy (v2): default OFF, 60 min interval. No auto refresh on page load.
     if (read(STORAGE.smartPickRefreshDefaults, false)) return;
-    setAutoRefresh(true);
-    setRefreshInterval(5);
+    setAutoRefresh(false);
+    setRefreshInterval(60);
     write(STORAGE.smartPickRefreshDefaults, true);
   }
 
   function getRefreshInterval() {
-    var stored = read(STORAGE.refreshInterval, 5);
+    var stored = read(STORAGE.refreshInterval, 60);
     var mins = parseInt(stored, 10);
-    if (!isFinite(mins) || mins < 1 || mins > 120) return 5;
+    if (!isFinite(mins) || mins < 1 || mins > 120) return 60;
     return mins;
   }
   function setRefreshInterval(minutes) {
@@ -491,11 +501,13 @@
 
       validKeyResponse = true;
       var fixtures = (json && json.response) || [];
-      console.log('[ValueEdge] fixtures count=', fixtures.length, 'date=', date);
-      var merged = fixtures.map(function (f) { return normalizeApiFootballFixture(f, f.league || null); });
+      var rawCount = Array.isArray(fixtures) ? fixtures.length : 0;
+      console.log('[ValueEdge] fixtures count=', rawCount, 'date=', date);
+      var mappedList = fixtures.map(function (f) { return normalizeApiFootballFixture(f, f.league || null); });
+      var mappedCount = mappedList.length;
       var seen = Object.create(null);
       var matches = [];
-      merged.forEach(function (m) {
+      mappedList.forEach(function (m) {
         var id = String(m && m.id || '');
         if (!id || seen[id]) return;
         seen[id] = true;
@@ -517,7 +529,9 @@
           matches: [],
           usage: getApiUsage(),
           note: 'No matches today',
-          noMatchesToday: true
+          noMatchesToday: true,
+          rawCount: rawCount,
+          mappedCount: mappedCount
         };
       }
 
@@ -600,7 +614,9 @@
           matches: matches,
           usage: getApiUsage(),
           note: calls + ' API calls attempted',
-          noMatchesToday: false
+          noMatchesToday: false,
+          rawCount: rawCount,
+          mappedCount: mappedCount
         };
       });
     });
@@ -784,7 +800,7 @@
     return (Date.now() - ts) <= (60 * 60 * 1000);
   }
 
-  function offlineResult(msg) {
+  function offlineResult(msg, debug) {
   return {
     source: SOURCES.OFFLINE,
     lastUpdated: new Date().toISOString(),
@@ -792,7 +808,10 @@
     usage: getApiUsage(),
     note: msg || 'Offline',
     noMatchesToday: false,
-    cached: false
+    cached: false,
+    rawCount: debug && debug.rawCount != null ? debug.rawCount : 0,
+    mappedCount: debug && debug.mappedCount != null ? debug.mappedCount : 0,
+    error: msg || 'Offline'
   };
 }
 function fetchLiveData(options) {
@@ -817,7 +836,10 @@ function fetchLiveData(options) {
         usage: getApiUsage(),
         note: cache.note || 'Cached fixtures',
         noMatchesToday: false,
-        cached: true
+        cached: true,
+        rawCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
+        mappedCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
+        error: null
       });
     }
 
@@ -831,7 +853,10 @@ function fetchLiveData(options) {
         usage: apiFootballData && apiFootballData.usage ? apiFootballData.usage : getApiUsage(),
         note: (apiFootballData && apiFootballData.note) || (noMatchesToday ? 'No matches today' : 'Live data from API-Football'),
         noMatchesToday: noMatchesToday,
-        cached: false
+        cached: false,
+        rawCount: (apiFootballData && apiFootballData.rawCount != null) ? apiFootballData.rawCount : matches.length,
+        mappedCount: (apiFootballData && apiFootballData.mappedCount != null) ? apiFootballData.mappedCount : matches.length,
+        error: null
       };
 
       // Never cache empty or error results. Only cache when fixtures length > 0.
@@ -861,7 +886,7 @@ function fetchLiveData(options) {
       // Never cache empty/error results: clear cache so next Refresh retries.
       try { global.localStorage && global.localStorage.removeItem(STORAGE.fixturesCache); } catch (_) {}
       recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
-      return offlineResult(msg);
+      return offlineResult(msg, { rawCount: 0, mappedCount: 0 });
     });
   }
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3003">
+  <link rel="manifest" href="manifest.json?v=3006">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2083,6 +2083,7 @@
           <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
         <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
+        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG raw=0 mapped=0 merged=0 error=none</div>
         <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 60 min cache</div>
         <div class="toggle-line">
           <div>
@@ -2095,7 +2096,7 @@
         <div class="refresh-field">
           <label class="refresh-field-label" for="refreshIntervalInput">Auto-refresh every:</label>
           <div class="refresh-input-wrap">
-            <input id="refreshIntervalInput" class="refresh-input" type="number" min="1" max="120" step="1" value="5" inputmode="numeric">
+            <input id="refreshIntervalInput" class="refresh-input" type="number" min="1" max="120" step="1" value="60" inputmode="numeric">
             <span class="refresh-unit">minutes (1–120)</span>
           </div>
           <div class="preset-row" aria-label="Quick refresh presets">
@@ -2236,10 +2237,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3003"></script>
-  <script src="live-data.js?v=3003"></script>
-  <script src="teams.js?v=3003"></script>
-  <script src="smart-picks.js?v=3003"></script>
+  <script src="logos.js?v=3006"></script>
+  <script src="live-data.js?v=3006"></script>
+  <script src="teams.js?v=3006"></script>
+  <script src="smart-picks.js?v=3006"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -3304,6 +3305,17 @@
       updateHeaderStatusPill();
     }
 
+    function updateDebugStatusUI(extra = {}) {
+      const el = document.getElementById('debugStatus');
+      if (!el) return;
+      const raw = Number(extra.raw ?? liveData?.rawCount ?? 0) || 0;
+      const mapped = Number(extra.mapped ?? liveData?.mappedCount ?? 0) || 0;
+      const merged = Number(extra.merged ?? window.__lastMergedCount ?? 0) || 0;
+      const err = (extra.error ?? liveData?.error ?? lastLiveLoadError ?? (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : '')) || 'none';
+      const errText = String(err || 'none').trim() || 'none';
+      el.textContent = 'DEBUG raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' error=' + (errText === 'none' ? 'none' : errText);
+    }
+
     function updateLiveDataMetaUI() {
       const mod = getLiveModule();
       const isLive = getApiFootballStatus() === 'LIVE';
@@ -3321,6 +3333,7 @@
       const liveMeta = document.getElementById('liveMetaFields');
       if (liveMeta) liveMeta.style.display = isLive ? '' : 'none';
 
+      updateDebugStatusUI();
       renderOfflineState();
     }
 
@@ -3368,6 +3381,11 @@
         liveData = payload || null;
         clearLiveMatches();
         const merged = (getApiFootballStatus() === 'LIVE') ? applyLiveDataToMatches(liveData) : 0;
+        window.__lastMergedCount = merged;
+        // Never cache if merged=0.
+        if (merged === 0) {
+          try { localStorage.removeItem('valueedge_fixtures_cache_v1'); } catch (_) {}
+        }
         if (getApiFootballStatus() === 'LIVE') {
           await loadLiveOdds({ force: !!options.force, sport: options.sport || currentSport });
         } else {
@@ -3376,6 +3394,7 @@
         syncSettingsUI();
         updateHeaderStatusPill();
         updateLiveDataMetaUI();
+        updateDebugStatusUI({ raw: liveData?.rawCount ?? 0, mapped: liveData?.mappedCount ?? 0, merged, error: liveData?.error || (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : 'none') });
         renderMatches();
         window.buildSmartPicks?.();
         window.updateBanner?.(window.smartPicksResults);
@@ -3391,11 +3410,14 @@
       } catch (err) {
         console.error('loadLiveData failed', err);
         lastLiveLoadError = err?.message || 'Failed to load live data';
+        window.__lastMergedCount = 0;
+        try { localStorage.removeItem('valueedge_fixtures_cache_v1'); } catch (_) {}
         clearLiveMatches();
-        liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null };
+        liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod.getApiUsage?.() || null, rawCount: 0, mappedCount: 0, error: lastLiveLoadError };
         liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
         updateHeaderStatusPill();
         updateLiveDataMetaUI();
+        updateDebugStatusUI({ raw: 0, mapped: 0, merged: 0, error: lastLiveLoadError });
         renderMatches();
         window.buildSmartPicks?.();
         window.updateBanner?.(window.smartPicksResults);
@@ -4497,10 +4519,15 @@
     autoRefreshToggle?.addEventListener('change', () => {
       const mod = getLiveModule();
       if (!mod?.setAutoRefresh) { showToast('Live-data module not loaded'); return; }
-      mod.setAutoRefresh(!!autoRefreshToggle.checked);
+      const on = !!autoRefreshToggle.checked;
+      mod.setAutoRefresh(on);
+      if (on) {
+        mod.setRefreshInterval?.(60);
+        if (refreshIntervalInput) refreshIntervalInput.value = '60';
+      }
       setupAutoRefresh();
       syncSettingsUI();
-      showToast(autoRefreshToggle.checked ? ('Auto-refresh ON · every ' + getRefreshMinutes() + ' min' + (getRefreshMinutes() === 1 ? '' : 's')) : 'Auto-refresh OFF');
+      showToast(on ? 'Auto-refresh ON (60 min)' : 'Auto-refresh OFF');
     });
 
     refreshIntervalInput?.addEventListener('change', () => {
@@ -4569,7 +4596,11 @@
       syncLiveStatusUI();
       updateCacheStatusUI();
 
-      // Page-load: use cache if fresh (60 min) to keep app fast. No refetch on nav.
+      // Page-load: use cache if fresh (60 min) to keep app fast. No refetch on nav. No auto-refresh on load.
+      try { localStorage.setItem('valueedge_auto_refresh_v2', 'false'); localStorage.setItem('valueedge_auto_refresh_v2_migrated', '1'); } catch (_) {}
+      const mod = getLiveModule();
+      mod?.setAutoRefresh?.(false);
+      mod?.setRefreshInterval?.(60);
       await loadLiveData({ showFeedback: false, force: false, sport: currentSport });
       // Lazy-load Smart Picks data only when Smart Picks tab is opened.
       if (currentView === 'smart-picks') {
@@ -4580,7 +4611,9 @@
       }
       if (dailyRefreshDue) window.updateBanner?.(window.smartPicksResults);
       recordRefreshCompleted();
-      setupAutoRefresh();
+      // Manual-only: do NOT schedule auto refresh on load. Interval is 60 min only when user enables toggle.
+      if (autoRefreshToggle) autoRefreshToggle.checked = false;
+      scheduleRefreshTimers();
       syncLiveStatusUI();
       updateCacheStatusUI();
     }
