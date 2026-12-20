@@ -2156,14 +2156,29 @@
       <div class="settings-card" id="apiKeySettingsCard">
         <div class="settings-card-title">API Providers</div>
         <p class="settings-card-desc">Add as many API providers/keys as you want. ValueEdge tries enabled providers in priority order and falls back automatically on quota/limit errors. Keys are stored locally in this browser only.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-          <button id="addProviderBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">+ Add API</button>
-          <button id="saveProvidersBtn" class="btn-secondary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Save Providers</button>
+
+        <div style="margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;">
+            <div class="settings-card-title" style="margin:0;font-size:13px;">Saved API Providers</div>
+            <span id="providersSavedMsg" class="tiny-note" style="margin:0;color:#91e9b3;display:none;">Saved</span>
+          </div>
+          <div id="savedProvidersList" style="display:flex;flex-direction:column;gap:10px;"></div>
         </div>
-        <div id="providersList" style="display:flex;flex-direction:column;gap:10px;"></div>
+
+        <div style="height:1px;background:rgba(255,255,255,0.08);margin:12px 0;"></div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap;">
+          <div class="settings-card-title" id="providerFormTitle" style="margin:0;font-size:13px;">Add API provider</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="addProviderBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">+ Add API</button>
+            <button id="saveProvidersBtn" class="btn-secondary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Save Provider</button>
+          </div>
+        </div>
+        <div id="providerFormWrap" style="display:flex;flex-direction:column;gap:10px;"></div>
+
         <div id="apiStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Status: Not connected</div>
         <div id="apiKeyError" class="api-key-error" role="alert" aria-live="polite"></div>
-        <div class="tiny-note">Statuses: Not tested / Working / Limit reached / Failed. "Key works but format not supported yet" means the key validated but this app cannot normalize that provider yet.</div>
+        <div class="tiny-note">Statuses: Not tested / Working / Limit reached / Failed. "Key works but format not supported yet" means the key validated but this app cannot normalize that provider yet. Saved list shows masked keys only (last 4 chars).</div>
       </div>
 
       <div class="settings-card">
@@ -2660,7 +2675,11 @@
     const settingsBackBtn = document.getElementById('settingsBackBtn');
     const addProviderBtn = document.getElementById('addProviderBtn');
     const saveProvidersBtn = document.getElementById('saveProvidersBtn');
-    const providersListEl = document.getElementById('providersList');
+    const providersListEl = document.getElementById('providerFormWrap');
+    const savedProvidersListEl = document.getElementById('savedProvidersList');
+    const providerFormTitle = document.getElementById('providerFormTitle');
+    const providersSavedMsg = document.getElementById('providersSavedMsg');
+    let editingProviderId = null;
     const refreshLiveBtn = document.getElementById('refreshLiveBtn');
     const settingsLastUpdated = document.getElementById('settingsLastUpdated');
     const autoRefreshToggle = document.getElementById('autoRefreshToggle');
@@ -5050,6 +5069,7 @@
       resultsScreen.classList.remove('active');
       settingsScreen?.classList.add('active');
       syncApiKeyInputFromStorage();
+      renderSavedProvidersUI();
       syncSettingsUI();
       updateCacheStatusUI();
       syncLiveStatusUI(); // no refetch; just sync from source of truth/cache
@@ -5962,88 +5982,169 @@
       });
     }
 
-    function renderProvidersUI() {
+    function maskApiKey(key) {
+      const clean = String(key || '').trim();
+      if (!clean) return 'No key';
+      const last4 = clean.slice(-4);
+      return '••••••••' + last4;
+    }
+
+    function providerDisplayName(type) {
+      const map = { 'api-football': 'API-Football', 'football-data': 'Football-Data.org', 'thesportsdb': 'TheSportsDB', 'custom': 'Other/Custom' };
+      return map[type] || type || 'Provider';
+    }
+
+    function getSavedProviders() {
       const mod = getLiveModule();
       const providers = (mod?.getProviders?.() || []);
-      if (!providersListEl) return;
+      return providers.slice().sort((a,b) => (Number(a.priority)||0) - (Number(b.priority)||0));
+    }
+
+    function showSavedMsg(text) {
+      if (!providersSavedMsg) return;
+      providersSavedMsg.textContent = text || 'Saved';
+      providersSavedMsg.style.display = 'inline';
+      clearTimeout(showSavedMsg._t);
+      showSavedMsg._t = setTimeout(() => { providersSavedMsg.style.display = 'none'; }, 2000);
+    }
+
+    function renderSavedProvidersUI() {
+      if (!savedProvidersListEl) return;
+      const providers = getSavedProviders();
       if (!providers.length) {
-        providersListEl.innerHTML = '<div class="tiny-note">No API providers yet. Click <strong>Add API</strong> to add one. Your existing saved key will be migrated automatically if present.</div>';
+        savedProvidersListEl.innerHTML = '<div class="tiny-note">No API providers saved yet</div>';
         return;
       }
-      providersListEl.innerHTML = providers.map((p, idx) => `
-        <div class="provider-card" data-provider-id="${escapeAttr(p.id)}" data-status="${escapeAttr(p.status || 'not_tested')}" data-status-message="${escapeAttr(p.statusMessage || '')}" data-last-used-at="${escapeAttr(p.lastUsedAt || 'null')}" data-last-tested-at="${escapeAttr(p.lastTestedAt || 'null')}">
-          <div class="provider-grid">
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Label
-              <input class="settings-input" data-f="label" value="${escapeAttr(p.label || '')}" placeholder="My API name">
-            </label>
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Provider
-              <select class="settings-input" data-f="type">
-                <option value="api-football" ${p.type==='api-football'?'selected':''}>API-Football</option>
-                <option value="football-data" ${p.type==='football-data'?'selected':''}>Football-Data.org</option>
-                <option value="thesportsdb" ${p.type==='thesportsdb'?'selected':''}>TheSportsDB</option>
-                <option value="custom" ${p.type==='custom'?'selected':''}>Other/Custom</option>
-              </select>
-            </label>
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">API key
-              <div class="provider-key-wrap">
-                <input class="settings-input" data-f="key" type="password" value="${escapeAttr(p.key || '')}" placeholder="Paste API key" autocomplete="off" spellcheck="false">
-                <button type="button" class="provider-key-toggle" data-action="toggle-key">Show</button>
+      savedProvidersListEl.innerHTML = providers.map((p) => `
+        <div class="provider-card" data-saved-id="${escapeAttr(p.id)}" style="padding:10px 12px;">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap;">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                <strong style="font-size:13px;color:var(--text);">${escapeHtml(p.label || 'Untitled')}</strong>
+                <span style="font-size:10px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.06);color:var(--text-muted);">${escapeHtml(providerDisplayName(p.type))}</span>
+                <span style="font-size:10px;padding:2px 8px;border-radius:999px;${p.enabled !== false ? 'background:rgba(45,214,122,0.12);color:#91e9b3;' : 'background:rgba(255,255,255,0.06);color:var(--text-dim);'}">${p.enabled !== false ? 'Enabled' : 'Disabled'}</span>
               </div>
-            </label>
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Base URL
-              <input class="settings-input" data-f="baseUrl" value="${escapeAttr(p.baseUrl || '')}" placeholder="https://...">
-            </label>
-            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Priority
-              <input class="settings-input" data-f="priority" type="number" min="1" step="1" value="${escapeAttr(String(p.priority ?? (idx+1)))}">
-            </label>
-            <label style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);margin-top:24px;">
-              <input data-f="enabled" class="toggle" type="checkbox" ${p.enabled !== false ? 'checked' : ''} style="margin-top:0;">
-              <span>Enabled</span>
-            </label>
+              <div class="provider-mini" style="margin-top:6px;">Key: <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${escapeHtml(maskApiKey(p.key))}</span> · Priority: ${escapeHtml(String(p.priority ?? 1))}</div>
+              <div class="provider-status ${providerStatusClass(p.status)}" style="margin-top:6px;">Status: ${escapeHtml(providerStatusLabel(p))}${p.statusMessage && p.statusMessage !== providerStatusLabel(p) ? ' — ' + escapeHtml(p.statusMessage) : ''}</div>
+              <div class="provider-mini">Last used: ${escapeHtml(fmtProviderTime(p.lastUsedAt))}</div>
+            </div>
           </div>
-          <div class="provider-status ${providerStatusClass(p.status)}" data-role="status">Status: ${escapeHtml(providerStatusLabel(p))}${p.statusMessage && p.statusMessage !== providerStatusLabel(p) ? ' — ' + escapeHtml(p.statusMessage) : ''}</div>
-          <div class="provider-mini" data-role="meta">Last used: ${escapeHtml(fmtProviderTime(p.lastUsedAt))}${p.lastTestedAt ? ' · Last tested: ' + escapeHtml(fmtProviderTime(p.lastTestedAt)) : ''}</div>
-          <div class="provider-actions">
-            <button type="button" class="btn-secondary" data-action="test">Test</button>
-            <button type="button" class="btn-secondary" data-action="delete" style="border-color:rgba(255,107,107,0.35);color:#ffb0b0;">Delete</button>
+          <div class="provider-actions" style="margin-top:10px;">
+            <button type="button" class="btn-secondary" data-saction="edit">Edit</button>
+            <button type="button" class="btn-secondary" data-saction="test">Test</button>
+            <button type="button" class="btn-secondary" data-saction="toggle">${p.enabled !== false ? 'Disable' : 'Enable'}</button>
+            <button type="button" class="btn-secondary" data-saction="delete" style="border-color:rgba(255,107,107,0.35);color:#ffb0b0;">Delete</button>
           </div>
         </div>
       `).join('');
     }
 
-    function saveProvidersFromUI(showFeedback=true) {
-      const mod = getLiveModule();
-      if (!mod?.saveProviders) return [];
-      const list = collectProvidersFromUI();
-      const saved = mod.saveProviders(list);
-      renderProvidersUI();
-      syncSettingsUI();
-      syncLiveStatusUI();
-      if (showFeedback) showToast('Providers saved');
-      return saved;
-    }
-
-    function addProviderEntry() {
-      const mod = getLiveModule();
-      if (!mod?.saveProviders) return;
-      const current = collectProvidersFromUI().length ? collectProvidersFromUI() : (mod.getProviders?.() || []);
-      const nextPriority = (current.reduce((m,p)=>Math.max(m, Number(p.priority)||0), 0) || 0) + 1;
-      current.push({
-        id: 'prov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7),
-        label: 'API-Football ' + nextPriority,
+    function renderProviderForm(p) {
+      if (!providersListEl) return;
+      const provider = p || null;
+      editingProviderId = provider?.id || null;
+      if (providerFormTitle) providerFormTitle.textContent = provider ? `Edit: ${provider.label || 'Provider'}` : 'Add API provider';
+      const idx = 0;
+      const v = provider || {
+        id: '',
+        label: '',
         type: 'api-football',
         key: '',
-        baseUrl: mod.getProviderDefaults?.().apiFootballBaseUrl || 'https://v3.football.api-sports.io',
-        priority: nextPriority,
+        baseUrl: (getLiveModule()?.getProviderDefaults?.().apiFootballBaseUrl || 'https://v3.football.api-sports.io'),
+        priority: ((getSavedProviders().reduce((m,x)=>Math.max(m, Number(x.priority)||0),0)) || 0) + 1,
         enabled: true,
         status: 'not_tested',
         statusMessage: 'Not tested',
         lastUsedAt: null,
         lastTestedAt: null
-      });
-      mod.saveProviders(current);
-      renderProvidersUI();
-      showToast('Provider added');
+      };
+      providersListEl.innerHTML = `
+        <div class="provider-card" data-provider-id="${escapeAttr(v.id || '')}" data-status="${escapeAttr(v.status || 'not_tested')}" data-status-message="${escapeAttr(v.statusMessage || '')}" data-last-used-at="${escapeAttr(v.lastUsedAt || 'null')}" data-last-tested-at="${escapeAttr(v.lastTestedAt || 'null')}">
+          <div class="provider-grid">
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Label
+              <input class="settings-input" data-f="label" value="${escapeAttr(v.label || '')}" placeholder="My API name">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Provider
+              <select class="settings-input" data-f="type">
+                <option value="api-football" ${v.type==='api-football'?'selected':''}>API-Football</option>
+                <option value="football-data" ${v.type==='football-data'?'selected':''}>Football-Data.org</option>
+                <option value="thesportsdb" ${v.type==='thesportsdb'?'selected':''}>TheSportsDB</option>
+                <option value="custom" ${v.type==='custom'?'selected':''}>Other/Custom</option>
+              </select>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">API key
+              <div class="provider-key-wrap">
+                <input class="settings-input" data-f="key" type="password" value="${escapeAttr(v.key || '')}" placeholder="Paste API key" autocomplete="off" spellcheck="false">
+                <button type="button" class="provider-key-toggle" data-action="toggle-key">Show</button>
+              </div>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Base URL
+              <input class="settings-input" data-f="baseUrl" value="${escapeAttr(v.baseUrl || '')}" placeholder="https://...">
+            </label>
+            <label style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--text-muted);">Priority
+              <input class="settings-input" data-f="priority" type="number" min="1" step="1" value="${escapeAttr(String(v.priority ?? (idx+1)))}">
+            </label>
+            <label style="display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);margin-top:24px;">
+              <input data-f="enabled" class="toggle" type="checkbox" ${v.enabled !== false ? 'checked' : ''} style="margin-top:0;">
+              <span>Enabled</span>
+            </label>
+          </div>
+          <div class="provider-mini" style="margin-top:8px;">${provider ? 'Editing a saved provider. Saving updates this entry (no duplicate).' : 'New provider. Tap “Save Provider” to add it to the saved list.'}</div>
+        </div>
+      `;
+    }
+
+    function renderProvidersUI() {
+      renderSavedProvidersUI();
+      // keep current form; if editing entry was deleted, reset to blank add form
+      if (editingProviderId && !getSavedProviders().some(p => p.id === editingProviderId)) {
+        editingProviderId = null;
+        renderProviderForm(null);
+      } else if (!providersListEl?.querySelector('[data-provider-id]')) {
+        renderProviderForm(null);
+      }
+    }
+
+    function saveProvidersFromUI(showFeedback=true) {
+      const mod = getLiveModule();
+      if (!mod?.saveProviders) return [];
+      const form = collectProvidersFromUI()[0];
+      if (!form) return getSavedProviders();
+      const existing = getSavedProviders();
+      let saved;
+      if (editingProviderId) {
+        const next = existing.map(p => p.id === editingProviderId ? Object.assign({}, p, form, { id: editingProviderId }) : p);
+        saved = mod.saveProviders(next);
+      } else {
+        const newEntry = Object.assign({}, form, {
+          id: 'prov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7),
+          status: form.status || 'not_tested',
+          statusMessage: form.statusMessage || 'Not tested',
+          lastUsedAt: null,
+          lastTestedAt: null
+        });
+        saved = mod.saveProviders(existing.concat([newEntry]));
+        const created = (saved || []).find(p => p.label === newEntry.label && p.key === newEntry.key && p.priority === newEntry.priority && p.type === newEntry.type) || newEntry;
+        editingProviderId = created.id;
+      }
+      renderSavedProvidersUI();
+      // keep form showing the saved entry values (re-read from saved list)
+      const currentId = editingProviderId;
+      const savedEntry = (saved || []).find(p => p.id === currentId);
+      if (savedEntry) renderProviderForm(savedEntry);
+      syncSettingsUI();
+      syncLiveStatusUI();
+      if (showFeedback) { showToast('Saved'); showSavedMsg('Saved'); }
+      return saved;
+    }
+
+    function addProviderEntry() {
+      // + Add API opens a blank form only; it does NOT create/save an entry until Save Provider.
+      editingProviderId = null;
+      renderProviderForm(null);
+      showToast('New provider form ready');
+      providersListEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      providersListEl?.querySelector('[data-f="label"]')?.focus?.({ preventScroll: true });
     }
 
     function syncApiKeyInputFromStorage() {
@@ -6067,50 +6168,6 @@
         btn.textContent = show ? 'Hide' : 'Show';
         return;
       }
-      if (action === 'delete') {
-        const id = card.getAttribute('data-provider-id');
-        const mod = getLiveModule();
-        const remaining = collectProvidersFromUI().filter(p => p.id !== id);
-        mod?.saveProviders?.(remaining);
-        renderProvidersUI();
-        syncSettingsUI();
-        syncLiveStatusUI();
-        showToast('Provider deleted');
-        return;
-      }
-      if (action === 'test') {
-        const mod = getLiveModule();
-        if (!mod?.testProvider) { showToast('Live-data module not loaded'); return; }
-        const saved = saveProvidersFromUI(false);
-        const id = card.getAttribute('data-provider-id');
-        const provider = (saved || []).find(p => p.id === id) || collectProvidersFromUI().find(p => p.id === id);
-        if (!provider) return;
-        btn.disabled = true; btn.textContent = 'Testing...';
-        setApiStatus(`Testing ${provider.label || provider.type}...`, 'busy');
-        try {
-          const result = await mod.testProvider(provider);
-          mod.updateProvider?.(id, {
-            status: result.status,
-            statusMessage: result.message,
-            lastTestedAt: new Date().toISOString(),
-            lastUsedAt: new Date().toISOString()
-          });
-          renderProvidersUI();
-          syncSettingsUI();
-          syncLiveStatusUI();
-          const msg = result.message || result.status;
-          const prefix = result.status === 'working' ? '✅ ' : (result.status === 'limit_reached' ? '⚠️ ' : '❌ ');
-          const kind = result.status === 'working' ? 'ok' : (result.status === 'limit_reached' ? 'warn' : 'err');
-          setApiStatus(prefix + (provider.label || 'Provider') + ': ' + msg, kind);
-          showToast(msg);
-        } catch (err) {
-          mod.updateProvider?.(id, { status: 'failed', statusMessage: (err?.message || String(err)), lastTestedAt: new Date().toISOString() });
-          renderProvidersUI();
-          setApiStatus('❌ Test failed: ' + (err?.message || String(err)), 'err');
-        } finally {
-          btn.disabled = false; btn.textContent = 'Test';
-        }
-      }
     });
 
     providersListEl?.addEventListener('change', (e) => {
@@ -6127,24 +6184,97 @@
       if (typeSel.value === 'custom' && !baseInput.value.trim()) baseInput.value = '';
     });
 
+    savedProvidersListEl?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-saction]');
+      if (!btn) return;
+      const card = btn.closest('[data-saved-id]');
+      const id = card?.getAttribute('data-saved-id');
+      if (!id) return;
+      const mod = getLiveModule();
+      const providers = getSavedProviders();
+      const provider = providers.find(p => p.id === id);
+      if (!provider) return;
+      const action = btn.getAttribute('data-saction');
+
+      if (action === 'edit') {
+        renderProviderForm(provider);
+        showToast('Editing provider');
+        providersListEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      if (action === 'toggle') {
+        mod?.updateProvider?.(id, { enabled: !(provider.enabled !== false) });
+        renderSavedProvidersUI();
+        if (editingProviderId === id) renderProviderForm(getSavedProviders().find(p => p.id === id));
+        syncSettingsUI(); syncLiveStatusUI();
+        showToast(provider.enabled !== false ? 'Provider disabled' : 'Provider enabled');
+        return;
+      }
+
+      if (action === 'delete') {
+        const remaining = providers.filter(p => p.id !== id);
+        mod?.saveProviders?.(remaining);
+        if (editingProviderId === id) { editingProviderId = null; renderProviderForm(null); }
+        renderSavedProvidersUI();
+        syncSettingsUI(); syncLiveStatusUI();
+        showToast('Provider deleted');
+        return;
+      }
+
+      if (action === 'test') {
+        if (!mod?.testProvider) { showToast('Live-data module not loaded'); return; }
+        btn.disabled = true; btn.textContent = 'Testing...';
+        setApiStatus(`Testing ${provider.label || provider.type}...`, 'busy');
+        try {
+          const result = await mod.testProvider(provider);
+          mod?.updateProvider?.(id, {
+            status: result.status,
+            statusMessage: result.message,
+            lastTestedAt: new Date().toISOString(),
+            lastUsedAt: new Date().toISOString()
+          });
+          renderSavedProvidersUI();
+          if (editingProviderId === id) renderProviderForm(getSavedProviders().find(p => p.id === id));
+          syncSettingsUI(); syncLiveStatusUI();
+          const msg = result.message || result.status;
+          const prefix = result.status === 'working' ? '✅ ' : (result.status === 'limit_reached' ? '⚠️ ' : '❌ ');
+          const kind = result.status === 'working' ? 'ok' : (result.status === 'limit_reached' ? 'warn' : 'err');
+          setApiStatus(prefix + (provider.label || 'Provider') + ': ' + msg, kind);
+          showToast(msg);
+        } catch (err) {
+          mod?.updateProvider?.(id, { status: 'failed', statusMessage: (err?.message || String(err)), lastTestedAt: new Date().toISOString() });
+          renderSavedProvidersUI();
+          setApiStatus('❌ Test failed: ' + (err?.message || String(err)), 'err');
+        } finally {
+          btn.disabled = false; btn.textContent = 'Test';
+        }
+      }
+    });
+
     addProviderBtn?.addEventListener('click', () => { addProviderEntry(); });
     saveProvidersBtn?.addEventListener('click', () => {
       const mod = getLiveModule();
-      const saved = saveProvidersFromUI(false);
-      if (!saved.length || !saved.some(p => p.enabled && p.key)) {
+      const form = collectProvidersFromUI()[0];
+      if (form && !String(form.label || '').trim()) {
+        // keep simple: auto-label by provider type if empty
+        form.label = providerDisplayName(form.type);
+        const labelEl = providersListEl?.querySelector('[data-f="label"]');
+        if (labelEl && !labelEl.value.trim()) labelEl.value = form.label;
+      }
+      const saved = saveProvidersFromUI(true); // shows "Saved"
+      const hasEnabled = (saved || []).some(p => p.enabled && p.key);
+      if (!hasEnabled) {
         clearLiveMatches();
         liveData = { source: 'OFFLINE', matches: [], lastUpdated: null, usage: mod?.getApiUsage?.() || null, note: 'No enabled API providers with keys' };
         liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod?.getOddsCallsRemaining?.() ?? null };
         window.smartPicksResults = [];
         syncLiveStatusUI(); renderMatches(); window.buildSmartPicks?.(); window.updateBanner?.(window.smartPicksResults);
-        setApiStatus('Providers saved. OFFLINE (no enabled providers with keys).', 'err');
-        showToast('Providers saved');
+        setApiStatus('Saved. OFFLINE (no enabled providers with keys).', 'err');
         return;
       }
-      setApiStatus('Providers saved. Use Test or Refresh Live Data Now.', 'ok');
-      showToast('Providers saved');
-      syncSettingsUI();
-      syncLiveStatusUI();
+      setApiStatus('Saved. Use Test or Refresh Live Data Now.', 'ok');
+      syncSettingsUI(); syncLiveStatusUI();
     });
 
 
@@ -6178,7 +6308,8 @@
     function goToApiKeyInput() {
       showSettings();
       setTimeout(() => {
-        renderProvidersUI();
+        renderSavedProvidersUI();
+        renderProviderForm(null);
         providersListEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         providersListEl?.querySelector('[data-f="key"]')?.focus({ preventScroll: true });
       }, 120);
@@ -6301,7 +6432,7 @@
       if (!e || !e.key) return;
       if (['apiFootballKey','valueedge_api_providers','lastFetchSuccess','lastFetchTime','valueedge_api_football_health_v1','valueedge_fixtures_cache_v1'].includes(e.key)) {
         console.log('[ValueEdge] storage event -> syncLiveStatusUI()', e.key);
-        if (e.key === 'valueedge_api_providers') renderProvidersUI();
+        if (e.key === 'valueedge_api_providers') renderSavedProvidersUI();
         syncLiveStatusUI();
         updateCacheStatusUI();
       }
