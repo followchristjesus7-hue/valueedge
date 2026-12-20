@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0a0d10">
-  <link rel="manifest" href="manifest.json?v=3010">
+  <link rel="manifest" href="manifest.json?v=3011">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2370,10 +2370,10 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="logos.js?v=3010"></script>
-  <script src="live-data.js?v=3010"></script>
-  <script src="teams.js?v=3010"></script>
-  <script src="smart-picks.js?v=3010"></script>
+  <script src="logos.js?v=3011"></script>
+  <script src="live-data.js?v=3011"></script>
+  <script src="teams.js?v=3011"></script>
+  <script src="smart-picks.js?v=3011"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -3029,7 +3029,7 @@
       const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
       const out = [];
 
-      function addMarket(label, key, values, filterFn) {
+      function addMarket(label, key, values, filterFn, metaFn) {
         const vals = (values || []).map(v => {
           const odd = parseFloat(String(v?.odd ?? v?.price ?? ''));
           const name = String(v?.value ?? v?.name ?? '').trim();
@@ -3041,7 +3041,10 @@
         const inv = vals.map(v => 1/v.odds);
         const sumInv = inv.reduce((a,b)=>a+b,0) || 1;
         vals.forEach((v,i)=>{ v.fairProb = (1/v.odds)/sumInv; v.implied = 1/v.odds; });
-        vals.forEach(v => out.push({ market:key, marketLabel:label, outcome:v.label, odds:v.odds, fairProb:v.fairProb, implied:v.implied }));
+        vals.forEach(v => {
+          const extra = typeof metaFn === 'function' ? (metaFn(v) || {}) : {};
+          out.push({ market:key, marketLabel:label, outcome:v.label, odds:v.odds, fairProb:v.fairProb, implied:v.implied, ...extra });
+        });
       }
 
       const mw = byName('Match Winner') || findName(/match winner|1x2/);
@@ -3050,12 +3053,38 @@
       if (dc) addMarket('Double Chance', 'double_chance', dc.values);
       const btts = byName('Both Teams Score') || findName(/both teams (to )?score|btts/);
       if (btts) addMarket('Both Teams Score', 'btts', btts.values);
-      const ou = bets.filter(b => /goals over\/under|over\/under/i.test(String(b?.name || '')));
-      ou.forEach(b => {
-        addMarket('Total Goals O/U ' + (String(b?.name||'').includes('Over/Under') ? '' : ''), 'ou', b.values, v => /over|under/i.test(String(v.label)));
+
+      // Priority: ALL Total Goals Over/Under lines (0.5..5.5), every Over/Under outcome.
+      const ouBets = bets.filter(b => /over\/under/i.test(String(b?.name || '')));
+      ouBets.forEach(b => {
+        const betName = String(b?.name || 'Goals Over/Under');
+        (b.values || []).forEach(v => {
+          const label = String(v?.value ?? v?.name ?? '').trim();
+          const odd = parseFloat(String(v?.odd ?? v?.price ?? ''));
+          const m = label.match(/^(Over|Under)\s+(\d+(?:\.\d+)?)$/i);
+          if (!m || !Number.isFinite(odd) || odd <= 1) return;
+          const side = m[1].toLowerCase();
+          const line = parseFloat(m[2]);
+          if (!Number.isFinite(line) || line < 0.5 || line > 5.5) return;
+          // store raw; de-vig later per line+market
+          out.push({ market:'ou', marketLabel:`Total Goals ${side === 'over' ? 'Over' : 'Under'} ${line}`, outcome:`${side === 'over' ? 'Over' : 'Under'} ${line}`, odds:odd, _ouLine:line, _ouSide:side, _ouBetName:betName });
+        });
       });
-      // normalize OU labels
-      out.forEach(o => { if (o.market === 'ou') o.marketLabel = `Total Goals ${o.outcome}`.replace(/\s+/g,' ').trim().replace(/^(Total Goals )(Over|Under)/,'Over/Under $2'); });
+      // de-vig OU per (betName + line)
+      const ouGroups = new Map();
+      out.filter(o => o.market === 'ou').forEach(o => {
+        const k = `${o._ouBetName}|${o._ouLine}`;
+        if (!ouGroups.has(k)) ouGroups.set(k, []);
+        ouGroups.get(k).push(o);
+      });
+      ouGroups.forEach(group => {
+        const sumInv = group.reduce((a,x)=>a + (1/x.odds), 0) || 1;
+        group.forEach(x => { x.fairProb = (1/x.odds)/sumInv; x.implied = 1/x.odds; });
+      });
+      // drop OU entries that somehow didn't get fairProb
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (out[i].market === 'ou' && !Number.isFinite(out[i].fairProb)) out.splice(i,1);
+      }
       return out;
     }
 
@@ -5095,17 +5124,15 @@
       if (!candidates.length) { setTmStatus('No upcoming matches in next 48h (NS with future kickoff).', 'err'); return; }
 
       // estimate calls
-      let oddsCalls = 0; let predCalls = 0;
-      const oddsNeeded = [];
+      let oddsCalls = 0;
       candidates.forEach(m => {
         const fid = fixtureIdFromMatchId(m.id);
         const cached = readCachedSlipOdds(fid);
-        if (!(cached && Array.isArray(cached.markets))) { oddsCalls++; oddsNeeded.push(m); }
+        if (!(cached && Array.isArray(cached.rawMarketsForTarget))) { oddsCalls++; }
       });
       // prediction calls unknown until ranked, but cap by 8 and cached
       const predEstimateMax = Math.min(8, candidates.length);
       const budget = getApiBudget();
-      const estTotal = oddsCalls + predEstimateMax;
       if (budget.used + oddsCalls > 90) {
         setTmStatus(`Budget guard: need ~${oddsCalls} odds calls now, used ${budget.used}/100. Aborting.`, 'err');
         updateTargetModeUI();
@@ -5116,8 +5143,9 @@
 
       tmAutoBuildBtn.disabled = true; tmAutoBuildBtn.textContent = 'Building...';
       setTmStatus('Fetching odds for upcoming matches...', 'busy');
-      tmDebugEl.textContent = 'DEBUG oddsFetched=0 oddsError=none predFetched=0';
-      let oddsFetched = 0; let oddsError = 'none';
+      tmDebugEl.textContent = 'DEBUG oddsFetched=0 oddsError=none predFetched=0 predStatus=none predErr=none cached=0 newCalls=0';
+      let oddsFetched = 0; let oddsCached = 0; let oddsError = 'none';
+      let predFetched = 0; let predCached = 0; let predError = 'none'; let predStatus = 'none'; let predErrField = 'none';
       const legCandidates = []; // for multi
       const singlesPool = [];
 
@@ -5128,6 +5156,7 @@
         if (cached && Array.isArray(cached.rawMarketsForTarget)) {
           parsedMarkets = cached.rawMarketsForTarget;
           slipOddsState.byId[fid] = { status:'cached', ...cached };
+          oddsCached++;
         } else {
           try {
             const apiKey = getLiveModule()?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
@@ -5148,63 +5177,131 @@
 
         (parsedMarkets || []).forEach(item => {
           const entry = { ...item, matchId: String(match.id), fixtureId: fid, matchName: `${match.home?.name || 'Home'} vs ${match.away?.name || 'Away'}`, kickoff: match.kickoff || match.liveData?.kickoff || null, kickoffTs: getMatchKickoffTs(match), league: getMatchLeagueName(match), status: match.status || match.liveData?.status || 'NS' };
-          // singles odds >= 2.00
-          if (entry.odds >= 2.0) singlesPool.push({ ...entry, type:'single' });
+          // singles priority: keep Under outcomes odds>=2.00 (Total Goals). Also keep other singles odds>=2.00.
+          const isUnder = entry.market === 'ou' && /^under\s+\d+(\.\d+)?$/i.test(String(entry.outcome || '').trim());
+          if (entry.market === 'ou') {
+            if (isUnder && entry.odds >= 2.0) singlesPool.push({ ...entry, type:'single' });
+          } else if (entry.odds >= 2.0) {
+            singlesPool.push({ ...entry, type:'single' });
+          }
           // multi legs 1.2-1.6
           if (entry.odds >= 1.2 && entry.odds <= 1.6) legCandidates.push({ ...entry, type:'leg' });
         });
-        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=0`;
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
 
-      // rank singles by fair prob desc, unders first in tie break
-      singlesPool.sort((a,b)=> (b.fairProb - a.fairProb) || ((/under/i.test(a.outcome)?1:0) - (/under/i.test(b.outcome)?1:0) ? -1 : 0) || (a.kickoffTs-b.kickoffTs));
+      // rank singles for selection: prioritize Total Goals Unders, then fair prob
+      function marketPriority(market, outcome) {
+        const o = String(outcome||'').toLowerCase();
+        const m = String(market||'').toLowerCase();
+        if (m === 'ou' && o.startsWith('under')) return 0;
+        if (m === 'btts' && (o === 'no' || o.includes('no'))) return 1;
+        if (m === 'double_chance') return 2;
+        if (m === '1x2') return 3;
+        if (m === 'ou') return 1.5; // overs after unders but before DC
+        return 4;
+      }
+      singlesPool.sort((a,b)=> (marketPriority(a.market,a.outcome)-marketPriority(b.market,b.outcome)) || (b.fairProb - a.fairProb) || (a.kickoffTs-b.kickoffTs));
       const topSingles = singlesPool.slice(0,8);
 
       // predictions for top singles
-      let predFetched = 0; let predError = 'none';
       for (const item of topSingles) {
         const fid = item.fixtureId;
         const predCacheKey = 'valueedge_pred_cache_' + fid;
         let pred = null;
+        let predMeta = null;
         try {
           const cached = JSON.parse(localStorage.getItem(predCacheKey) || 'null');
-          if (cached && cached.data) { pred = cached.data; }
+          if (cached && cached.data) { pred = cached.data; predMeta = cached.meta || null; predCached++; }
         } catch (_) {}
         if (!pred) {
           const budgetNow = getApiBudget();
-          if (budgetNow.used >= 100) { predError = 'Budget 100/100 reached'; break; }
+          if (budgetNow.used >= 100) { predError = 'Budget 100/100 reached'; predErrField = predError; predStatus = 'budget'; break; }
+          const apiKey = getLiveModule()?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
+          const predUrl = 'https://v3.football.api-sports.io/predictions?fixture=' + encodeURIComponent(fid);
+          const fetchPredOnce = async () => {
+            incrementApiBudget(1);
+            const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            const t = setTimeout(()=>{ try{ctrl?.abort();}catch(_){} }, 20000);
+            try {
+              const res = await fetch(predUrl, { headers: { 'x-apisports-key': apiKey }, signal: ctrl?.signal });
+              const json = await res.json().catch(()=> ({}));
+              const errs = json?.errors;
+              const errMsg = !errs ? '' : (typeof errs === 'string' ? errs : (Array.isArray(errs) ? errs.filter(Boolean).join('; ') : Object.values(errs || {}).filter(Boolean).join('; ')));
+              return { ok: res.ok, status: res.status, json, errMsg, bodyErrors: errs };
+            } finally { clearTimeout(t); }
+          };
           try {
-            const apiKey = getLiveModule()?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
-            const json = await fetchJsonDirect('https://v3.football.api-sports.io/predictions?fixture=' + encodeURIComponent(fid), { 'x-apisports-key': apiKey }, 20000);
-            pred = normalizePrediction(json?.response || json);
-            try { localStorage.setItem(predCacheKey, JSON.stringify({ data: pred, fetchedAt: new Date().toISOString() })); } catch (_) {}
+            let r = null;
+            let lastErr = 'none';
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                r = await fetchPredOnce();
+                predStatus = String(r.status);
+                predErrField = r.errMsg || (r.ok ? 'none' : ('HTTP '+r.status));
+                lastErr = !r.ok ? ('HTTP ' + r.status + (r.errMsg ? (' | ' + r.errMsg) : '')) : (r.errMsg || (!Array.isArray(r.json?.response) || r.json.response.length === 0 ? 'Empty predictions response' : 'none'));
+                if (lastErr === 'none') break;
+              } catch (e) {
+                lastErr = e?.message || String(e);
+                predStatus = 'error';
+                predErrField = lastErr;
+              }
+            }
+            if (!r || lastErr !== 'none') throw new Error(lastErr || 'Prediction fetch failed');
+            pred = normalizePrediction(r.json?.response || r.json);
+            predMeta = { httpStatus: r.status, errors: null };
+            try { localStorage.setItem(predCacheKey, JSON.stringify({ data: pred, meta: predMeta, fetchedAt: new Date().toISOString() })); } catch (_) {}
             predFetched++;
-          } catch (e) { predError = e?.message || String(e); pred = null; }
+            predError = 'none';
+            predErrField = 'none';
+          } catch (e) {
+            predError = e?.message || String(e);
+            predErrField = predError;
+            pred = null;
+            predMeta = { httpStatus: predStatus, errors: predError };
+          }
+        } else {
+          predStatus = predMeta?.httpStatus ? String(predMeta.httpStatus) : 'cached';
+          predErrField = predMeta?.errors || 'none';
         }
         const match = getMatchById(item.matchId) || getAllMatches().find(m=>String(m.id)===String(item.matchId));
         item.prediction = pred;
-        item.predLabel = pred ? [pred.underOver ? ('U/O '+pred.underOver) : '', (pred.percentHome!=null?`H${pred.percentHome}%`:''), (pred.percentDraw!=null?`D${pred.percentDraw}%`:''), (pred.percentAway!=null?`A${pred.percentAway}%`:''), pred.advice || ''].filter(Boolean).join(' · ') : 'No prediction';
-        item.valueTag = predictionSupportsOutcome(pred, item, match);
+        item.predMeta = predMeta;
+        item.predLabel = pred ? [pred.underOver ? ('U/O '+pred.underOver) : '', (pred.percentHome!=null?`H${pred.percentHome}%`:''), (pred.percentDraw!=null?`D${pred.percentDraw}%`:''), (pred.percentAway!=null?`A${pred.percentAway}%`:''), pred.advice || ''].filter(Boolean).join(' · ') : ('No prediction' + (predError && predError !== 'none' ? ` (${predError})` : ''));
+        item.valueTag = pred ? predictionSupportsOutcome(pred, item, match) : 'NEUTRAL';
         item.stakeNeeded = stakeNeededForTarget(tmState.balance, tmState.target, item.odds);
         item.payout = item.stakeNeeded != null ? item.stakeNeeded * item.odds : null;
-        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched}`;
+        tmDebugEl.textContent = `DEBUG oddsFetched=${oddsFetched} oddsError=${oddsError} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
 
-      // final ranking
+      // final ranking: VALUE > NEUTRAL > AGAINST; within group Unders, BTTS No, Double Chance, Match Winner last.
       const rankScore = (tag) => tag === 'VALUE' ? 2 : (tag === 'NEUTRAL' ? 1 : 0);
-      topSingles.sort((a,b)=> (rankScore(b.valueTag)-rankScore(a.valueTag)) || (b.fairProb-a.fairProb) || ((/under/i.test(a.outcome)?1:0) - (/under/i.test(b.outcome)?1:0) ? -1 : 0));
+      function finalMarketPriority(item) {
+        const m = String(item?.market||'').toLowerCase();
+        const o = String(item?.outcome||'').toLowerCase();
+        if (m === 'ou' && o.startsWith('under')) return 0;
+        if (m === 'btts' && (o === 'no' || o.includes('no'))) return 1;
+        if (m === 'double_chance') return 2;
+        if (m === '1x2') return 3;
+        if (m === 'ou') return 1.5;
+        return 4;
+      }
+      topSingles.sort((a,b)=> (rankScore(b.valueTag)-rankScore(a.valueTag)) || (finalMarketPriority(a)-finalMarketPriority(b)) || (b.fairProb-a.fairProb) || (a.kickoffTs-b.kickoffTs));
 
-      // build best multi 3-4 legs total >=2.0
+      // build best multi closest to combined 2.00-2.20, max 4 legs, maximise combined fair % within range
       legCandidates.sort((a,b)=> b.fairProb - a.fairProb);
       let bestMulti = null;
       function considerCombo(combo) {
+        if (combo.length > 4 || combo.length < 3) return;
         const total = combo.reduce((a,x)=>a*x.odds,1);
-        if (total < 2.0) return;
+        if (total < 2.0 || total > 2.2) return;
         const fair = combo.reduce((a,x)=>a*(x.fairProb||0),1);
-        const score = { total, fair, combo };
-        if (!bestMulti || fair > bestMulti.fair || (fair === bestMulti.fair && total > bestMulti.total)) bestMulti = score;
+        const closeness = Math.min(Math.abs(total - 2.0), Math.abs(total - 2.1), Math.abs(total - 2.2));
+        const score = { total, fair, combo, closeness };
+        // prefer inside 2.00-2.20; among near matches maximise fair %, then closeness
+        if (!bestMulti || fair > bestMulti.fair || (fair === bestMulti.fair && closeness < bestMulti.closeness)) bestMulti = score;
       }
-      const legs = legCandidates.slice(0,12);
+      const legs = legCandidates.slice(0,14);
       for (let i=0;i<legs.length;i++){
         for (let j=i+1;j<legs.length;j++){
           for (let k=j+1;k<legs.length;k++){
