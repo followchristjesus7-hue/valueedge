@@ -6178,10 +6178,12 @@
       const mod = getLiveModule();
       const defaults = mod?.getProviderDefaults?.() || {};
       if (!baseInput) return;
+      // Auto-fill ONLY when empty to avoid overwriting a saved/custom base URL (e.g. proxy).
+      if (String(baseInput.value || '').trim()) return;
       if (typeSel.value === 'api-football') baseInput.value = defaults.apiFootballBaseUrl || 'https://v3.football.api-sports.io';
-      if (typeSel.value === 'football-data') baseInput.value = defaults.footballDataBaseUrl || 'https://api.football-data.org/v4';
+      if (typeSel.value === 'football-data') baseInput.value = defaults.footballDataBaseUrl || '';
       if (typeSel.value === 'thesportsdb') baseInput.value = defaults.theSportsDbBaseUrl || 'https://www.thesportsdb.com/api/v1/json';
-      if (typeSel.value === 'custom' && !baseInput.value.trim()) baseInput.value = '';
+      if (typeSel.value === 'custom') baseInput.value = '';
     });
 
     savedProvidersListEl?.addEventListener('click', async (e) => {

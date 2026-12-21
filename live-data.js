@@ -87,18 +87,25 @@
   var PROVIDERS_STORAGE = 'valueedge_api_providers';
   var PROVIDER_DEFAULTS = {
     'api-football': { label: 'API-Football', baseUrl: 'https://v3.football.api-sports.io' },
-    'football-data': { label: 'Football-Data.org', baseUrl: 'https://api.football-data.org/v4' },
+    // No hardcoded Football-Data host: user must set/saved baseUrl (e.g. proxy).
+    'football-data': { label: 'Football-Data.org', baseUrl: '' },
     'thesportsdb': { label: 'TheSportsDB', baseUrl: 'https://www.thesportsdb.com/api/v1/json' },
     'custom': { label: 'Custom', baseUrl: '' }
   };
   function uid() { return 'prov_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
   function providerDefaultBaseUrl(type) { return (PROVIDER_DEFAULTS[type] && PROVIDER_DEFAULTS[type].baseUrl) || ''; }
   function providerDefaultLabel(type) { return (PROVIDER_DEFAULTS[type] && PROVIDER_DEFAULTS[type].label) || 'Provider'; }
+  function normalizeBaseUrl(url) {
+    return String(url || '').trim().replace(/\/+$/, '');
+  }
+  function hostFromUrl(url) {
+    try { return new URL(String(url || '')).host || String(url || ''); } catch (_) { return String(url || ''); }
+  }
   function normalizeProvider(p, idx) {
     var type = String((p && p.type) || 'api-football').toLowerCase();
     if (!PROVIDER_DEFAULTS[type]) type = 'custom';
-    var baseUrl = String((p && p.baseUrl) || '').trim();
-    if (!baseUrl) baseUrl = providerDefaultBaseUrl(type);
+    var baseUrl = normalizeBaseUrl((p && p.baseUrl) || '');
+    if (!baseUrl) baseUrl = normalizeBaseUrl(providerDefaultBaseUrl(type));
     var key = String((p && p.key) || '').trim();
     if (key === 'YOUR_API_KEY' || key === 'PASTE_KEY' || key.indexOf('••') !== -1) key = '';
     var status = String((p && p.status) || 'not_tested');
@@ -308,7 +315,7 @@
   }
 
   function providerFixturesUrl(provider, date) {
-    var base = String(provider.baseUrl || providerDefaultBaseUrl(provider.type) || '').replace(/\/+$/, '');
+    var base = normalizeBaseUrl(provider.baseUrl || providerDefaultBaseUrl(provider.type) || '');
     if (provider.type === 'api-football') return base + '/fixtures?date=' + encodeURIComponent(date);
     if (provider.type === 'football-data') return base + '/matches?dateFrom=' + encodeURIComponent(date) + '&dateTo=' + encodeURIComponent(date);
     if (provider.type === 'thesportsdb') {
@@ -322,6 +329,16 @@
     }
     // custom: try as API-Football-like fixtures endpoint
     return base + (base.indexOf('?') >= 0 ? '&' : (base.indexOf('/fixtures') >= 0 ? '?' : '/fixtures?')) + 'date=' + encodeURIComponent(date);
+  }
+
+  function providerTestUrl(provider, date) {
+    var p = normalizeProvider(provider, 0);
+    var base = normalizeBaseUrl(p.baseUrl || providerDefaultBaseUrl(p.type) || '');
+    if (p.type === 'football-data') {
+      // Required: test endpoint is saved baseUrl + /competitions/PL/matches?status=SCHEDULED
+      return base + '/competitions/PL/matches?status=SCHEDULED';
+    }
+    return providerFixturesUrl(p, date);
   }
 
   function providerHeaders(provider) {
@@ -371,8 +388,9 @@
       return { ok: false, status: 'failed', message: 'Missing API key' };
     }
     var date = getTodayDate();
-    var url = providerFixturesUrl(p, date);
+    var url = providerTestUrl(p, date);
     var headers = providerHeaders(p);
+    var host = hostFromUrl(url);
     try {
       var json = await fetchJson(url, { headers: headers }, 20000);
       // detect provider-specific error bodies
@@ -381,42 +399,43 @@
         var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
         if (hasErrors) {
           var msg = typeof errors === 'string' ? errors : (Array.isArray(errors) ? String(errors[0]) : String(Object.values(errors)[0] || 'API error'));
-          if (isLimitErrorMessage(msg)) return { ok: false, status: 'limit_reached', message: 'Limit reached' };
-          if (isAuthErrorMessage(msg)) return { ok: false, status: 'failed', message: 'Invalid key - check and try again' };
-          // could be plan/endpoint restriction; key may still be valid but not for this endpoint
+          if (isLimitErrorMessage(msg)) return { ok: false, status: 'limit_reached', message: 'Limit reached from ' + host };
+          if (isAuthErrorMessage(msg)) return { ok: false, status: 'failed', message: 'Invalid key - check and try again (' + host + ')' };
           if (p.type === 'custom') return { ok: false, status: 'format_not_supported', message: 'Key works but format not supported yet' };
-          return { ok: false, status: 'failed', message: msg };
+          return { ok: false, status: 'failed', message: msg + ' from ' + host };
         }
         var normalized = normalizeProviderFixtures(p, json);
         if (normalized && normalized.error === 'format_not_supported') return { ok: false, status: 'format_not_supported', message: 'Key works but format not supported yet' };
-        return { ok: true, status: 'working', message: 'Working' };
+        return { ok: true, status: 'working', message: 'Working (' + host + ')' };
       }
       if (p.type === 'football-data') {
         if (json && (json.errorCode || json.error || json.message) && !Array.isArray(json.matches)) {
           var fdMsg = String(json.message || json.error || json.errorCode || 'Error');
-          if (isLimitErrorMessage(fdMsg, json.errorCode)) return { ok: false, status: 'limit_reached', message: 'Limit reached' };
-          if (isAuthErrorMessage(fdMsg, json.errorCode)) return { ok: false, status: 'failed', message: 'Invalid key - check and try again' };
-          return { ok: false, status: 'failed', message: fdMsg };
+          var fdStatus = json.errorCode || json.status || null;
+          if (isLimitErrorMessage(fdMsg, fdStatus)) return { ok: false, status: 'limit_reached', message: 'Limit reached from ' + host };
+          if (isAuthErrorMessage(fdMsg, fdStatus)) return { ok: false, status: 'failed', message: 'Failed ' + (fdStatus || '') + ' from ' + host + ' (invalid key/auth)' };
+          return { ok: false, status: 'failed', message: 'Failed ' + (fdStatus ? (fdStatus + ' ') : '') + 'from ' + host + ': ' + fdMsg };
         }
         var nfd = normalizeProviderFixtures(p, json);
         if (nfd && nfd.error === 'format_not_supported') return { ok: false, status: 'format_not_supported', message: 'Key works but format not supported yet' };
-        return { ok: true, status: 'working', message: 'Working' };
+        return { ok: true, status: 'working', message: 'Working (' + host + ')' };
       }
       if (p.type === 'thesportsdb') {
         var nts = normalizeProviderFixtures(p, json);
         if (nts && nts.error === 'format_not_supported') return { ok: false, status: 'format_not_supported', message: 'Key works but format not supported yet' };
-        return { ok: true, status: 'working', message: 'Working' };
+        return { ok: true, status: 'working', message: 'Working (' + host + ')' };
       }
       var n = normalizeProviderFixtures(p, json);
       if (n && n.error === 'format_not_supported') return { ok: false, status: 'format_not_supported', message: 'Key works but format not supported yet' };
-      return { ok: true, status: 'working', message: 'Working' };
+      return { ok: true, status: 'working', message: 'Working (' + host + ')' };
     } catch (err) {
       var status = err && err.status;
       var msg2 = (err && err.message) ? String(err.message) : 'Request failed';
-      if (isLimitErrorMessage(msg2, status)) return { ok: false, status: 'limit_reached', message: 'Limit reached' };
-      if (isAuthErrorMessage(msg2, status)) return { ok: false, status: 'failed', message: 'Invalid key - check and try again' };
-      if (/timeout|timed out|abort|network|failed to fetch/i.test(msg2)) return { ok: false, status: 'failed', message: 'Failed: ' + msg2 };
-      return { ok: false, status: 'failed', message: msg2 };
+      if (isLimitErrorMessage(msg2, status)) return { ok: false, status: 'limit_reached', message: 'Limit reached ' + (status ? ('(' + status + ') ') : '') + 'from ' + host };
+      if (isAuthErrorMessage(msg2, status)) return { ok: false, status: 'failed', message: 'Failed ' + (status ? (status + ' ') : '') + 'from ' + host + ' (invalid key/auth)' };
+      if (status) return { ok: false, status: 'failed', message: 'Failed ' + status + ' from ' + host };
+      // Network/CORS/abort errors have no HTTP status; include the host tried instead of generic "NetworkError".
+      return { ok: false, status: 'failed', message: 'Failed (network/CORS) from ' + host + (msg2 ? (': ' + msg2) : '') };
     }
   }
 
@@ -691,7 +710,7 @@
     var key = (provider && provider.key) || getApiKey();
     if (!key || key === API_KEY_DEFAULT) return Promise.reject(new Error('No API-Football key configured'));
 
-    var base = String((provider && provider.baseUrl) || providerDefaultBaseUrl('api-football') || 'https://v3.football.api-sports.io').replace(/\/+$/, '');
+    var base = normalizeBaseUrl((provider && provider.baseUrl) || providerDefaultBaseUrl('api-football') || 'https://v3.football.api-sports.io');
     var date = options.date || getTodayDate();
     var headers = { 'x-apisports-key': key };
     var calls = 0;
@@ -1046,7 +1065,11 @@
     var p = normalizeProvider(provider, 0);
     if (p.type === 'api-football' || p.type === 'custom') {
       // API-Football-shaped responses (custom may follow the same schema).
-      return fetchApiFootball(Object.assign({}, options || {}, { provider: p }));
+      var url0 = providerFixturesUrl(p, (options && options.date) || getTodayDate());
+      return fetchApiFootball(Object.assign({}, options || {}, { provider: p })).catch(function (err) {
+        try { if (err && !err.host) err.host = hostFromUrl(url0); } catch (_) {}
+        throw err;
+      });
     }
     var date = (options && options.date) || getTodayDate();
     var url = providerFixturesUrl(p, date);
@@ -1056,6 +1079,7 @@
       if (normalized && normalized.error === 'format_not_supported') {
         var e = new Error('Key works but format not supported yet');
         e.formatNotSupported = true;
+        e.host = hostFromUrl(url);
         throw e;
       }
       var matches = (normalized && Array.isArray(normalized.matches)) ? normalized.matches : [];
@@ -1070,15 +1094,21 @@
         rawCount: rawCount,
         mappedCount: matches.length
       };
+    }).catch(function (err) {
+      try { if (err && !err.host) err.host = hostFromUrl(url); } catch (_) {}
+      throw err;
     });
   }
 
   function classifyProviderError(err) {
     var status = err && err.status;
     var msg = (err && err.message) ? String(err.message) : 'Request failed';
+    var host = err && err.host ? String(err.host) : '';
     if (err && err.formatNotSupported) return { status: 'format_not_supported', message: 'Key works but format not supported yet' };
-    if (isLimitErrorMessage(msg, status)) return { status: 'limit_reached', message: 'Limit reached' };
-    if (isAuthErrorMessage(msg, status)) return { status: 'failed', message: 'Invalid key - check and try again' };
+    if (isLimitErrorMessage(msg, status)) return { status: 'limit_reached', message: 'Limit reached' + (host ? (' from ' + host) : '') };
+    if (isAuthErrorMessage(msg, status)) return { status: 'failed', message: (status ? ('Failed ' + status + ' from ' + host) : ('Failed from ' + host)) + ' (invalid key/auth)' };
+    if (status) return { status: 'failed', message: 'Failed ' + status + (host ? (' from ' + host) : '') };
+    if (host) return { status: 'failed', message: 'Failed (network/CORS) from ' + host + (msg ? (': ' + msg) : '') };
     return { status: 'failed', message: msg };
   }
 
