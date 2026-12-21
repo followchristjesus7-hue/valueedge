@@ -263,22 +263,26 @@
       var status = String(m.status || 'SCHEDULED').toUpperCase();
       var isLive = status === 'IN_PLAY' || status === 'PAUSED' || status === 'LIVE';
       var isFinished = status === 'FINISHED' || status === 'AWARDED';
+      var comp = m.competition || {};
+      var compCode = comp.code || comp.tla || comp.id || '';
       return {
         id: 'fd-' + (m.id || (home.id||'') + '-' + (away.id||'') + '-' + (m.utcDate||'')),
-        homeName: home.name || home.shortName || 'Home',
-        awayName: away.name || away.shortName || 'Away',
+        homeName: home.name || home.shortName || home.tla || 'Home',
+        awayName: away.name || away.shortName || away.tla || 'Away',
         homeLogoUrl: home.crest || '',
         awayLogoUrl: away.crest || '',
         homeScore: score.home != null ? score.home : null,
         awayScore: score.away != null ? score.away : null,
         status: isLive ? 'LIVE' : (isFinished ? 'FINISHED' : 'UPCOMING'),
         minute: m.minute || null,
-        leagueName: (m.competition && m.competition.name) || 'League',
-        leagueId: (m.competition && ('fd-' + m.competition.id)) || 'fd-league',
+        leagueName: comp.name || compCode || 'League',
+        leagueId: compCode ? ('fd-' + compCode) : (comp.id ? ('fd-' + comp.id) : 'fd-league'),
+        leagueCode: compCode || '',
         sport: 'soccer',
-        country: (m.area && m.area.name) || (m.competition && m.competition.area && m.competition.area.name) || '',
+        country: (m.area && m.area.name) || (comp.area && comp.area.name) || '',
         venue: m.venue || '',
         kickoff: m.utcDate || null,
+        utcDate: m.utcDate || null,
         homeForm: [], awayForm: [], injuries: [], lineups: null,
         source: 'LIVE'
       };
@@ -314,21 +318,33 @@
     }).filter(function(m){ return m.homeName && m.awayName; });
   }
 
-  function providerFixturesUrl(provider, date) {
+  function datePlusDays(dateStr, days) {
+    var d = new Date(String(dateStr) + 'T00:00:00Z');
+    if (isNaN(d.getTime())) d = new Date();
+    d.setUTCDate(d.getUTCDate() + (Number(days) || 0));
+    return d.toISOString().slice(0, 10);
+  }
+
+  function providerFixturesRequest(provider, date) {
     var base = normalizeBaseUrl(provider.baseUrl || providerDefaultBaseUrl(provider.type) || '');
-    if (provider.type === 'api-football') return base + '/fixtures?date=' + encodeURIComponent(date);
-    if (provider.type === 'football-data') return base + '/matches?dateFrom=' + encodeURIComponent(date) + '&dateTo=' + encodeURIComponent(date);
+    if (provider.type === 'api-football') {
+      return { url: base + '/fixtures?date=' + encodeURIComponent(date), dateFrom: date, dateTo: date };
+    }
+    if (provider.type === 'football-data') {
+      var to = datePlusDays(date, 2); // TODAY .. TODAY+2days
+      return { url: base + '/matches?dateFrom=' + encodeURIComponent(date) + '&dateTo=' + encodeURIComponent(to), dateFrom: date, dateTo: to };
+    }
     if (provider.type === 'thesportsdb') {
-      // TheSportsDB free key is commonly "123" or a user key in the path.
-      // Base URL expected like https://www.thesportsdb.com/api/v1/json
       var key = String(provider.key || '').trim();
       var b = base;
-      // if base already contains a key segment, keep it; else append key
       if (!/\/json\/[^\/]+$/.test(b)) b = b + '/' + encodeURIComponent(key);
-      return b + '/eventsday.php?d=' + encodeURIComponent(date) + '&s=Soccer';
+      return { url: b + '/eventsday.php?d=' + encodeURIComponent(date) + '&s=Soccer', dateFrom: date, dateTo: date };
     }
-    // custom: try as API-Football-like fixtures endpoint
-    return base + (base.indexOf('?') >= 0 ? '&' : (base.indexOf('/fixtures') >= 0 ? '?' : '/fixtures?')) + 'date=' + encodeURIComponent(date);
+    return { url: base + (base.indexOf('?') >= 0 ? '&' : (base.indexOf('/fixtures') >= 0 ? '?' : '/fixtures?')) + 'date=' + encodeURIComponent(date), dateFrom: date, dateTo: date };
+  }
+
+  function providerFixturesUrl(provider, date) {
+    return providerFixturesRequest(provider, date).url;
   }
 
   function providerTestUrl(provider, date) {
@@ -713,6 +729,7 @@
     var base = normalizeBaseUrl((provider && provider.baseUrl) || providerDefaultBaseUrl('api-football') || 'https://v3.football.api-sports.io');
     var date = options.date || getTodayDate();
     var headers = { 'x-apisports-key': key };
+    var debugMeta = { provider: (provider && (provider.label || provider.type)) || 'API-Football', providerType: (provider && provider.type) || 'api-football', dateFrom: date, dateTo: date, httpStatus: null, fixturesFetched: 0 };
     var calls = 0;
     var validKeyResponse = false;
     var authError = null;
@@ -862,7 +879,9 @@
           note: calls + ' API calls attempted',
           noMatchesToday: false,
           rawCount: rawCount,
-          mappedCount: mappedCount
+          mappedCount: mappedCount,
+          httpStatus: 200,
+          debug: Object.assign({}, debugMeta, { httpStatus: 200, fixturesFetched: rawCount, matchesMapped: mappedCount })
         };
       });
     });
@@ -1063,23 +1082,28 @@
   // ---------------- multi-provider fetch (priority + fallback) ----------------
   function fetchProviderFixtures(provider, options) {
     var p = normalizeProvider(provider, 0);
+    var date = (options && options.date) || getTodayDate();
+    var req = providerFixturesRequest(p, date);
+    var url = req.url;
+    var headers = providerHeaders(p);
+    var baseMeta = { provider: p.label || p.type, providerType: p.type, dateFrom: req.dateFrom, dateTo: req.dateTo, url: url, host: hostFromUrl(url) };
     if (p.type === 'api-football' || p.type === 'custom') {
       // API-Football-shaped responses (custom may follow the same schema).
-      var url0 = providerFixturesUrl(p, (options && options.date) || getTodayDate());
-      return fetchApiFootball(Object.assign({}, options || {}, { provider: p })).catch(function (err) {
-        try { if (err && !err.host) err.host = hostFromUrl(url0); } catch (_) {}
+      return fetchApiFootball(Object.assign({}, options || {}, { provider: p })).then(function (data) {
+        return Object.assign({}, data || {}, { httpStatus: 200, debug: Object.assign({}, baseMeta, { httpStatus: 200, fixturesFetched: (data && data.rawCount) || ((data && data.matches) || []).length, provider: p.label || p.type }) });
+      }).catch(function (err) {
+        try { if (err && !err.host) err.host = hostFromUrl(url); } catch (_) {}
+        err.debug = Object.assign({}, baseMeta, { httpStatus: err.status || 'network', fixturesFetched: 0, error: err.message || String(err) });
         throw err;
       });
     }
-    var date = (options && options.date) || getTodayDate();
-    var url = providerFixturesUrl(p, date);
-    var headers = providerHeaders(p);
     return fetchJson(url, { headers: headers }, 20000).then(function (json) {
       var normalized = normalizeProviderFixtures(p, json);
       if (normalized && normalized.error === 'format_not_supported') {
         var e = new Error('Key works but format not supported yet');
         e.formatNotSupported = true;
         e.host = hostFromUrl(url);
+        e.debug = Object.assign({}, baseMeta, { httpStatus: 200, fixturesFetched: 0, error: e.message });
         throw e;
       }
       var matches = (normalized && Array.isArray(normalized.matches)) ? normalized.matches : [];
@@ -1089,13 +1113,16 @@
         lastUpdated: new Date().toISOString(),
         matches: matches,
         usage: getApiUsage(),
-        note: matches.length ? ('Live data from ' + (p.label || p.type)) : 'No matches today',
+        note: matches.length ? ('Fixtures loaded from ' + (p.label || p.type) + (p.type === 'football-data' ? ' (fixtures only, no odds)' : '')) : 'No matches today',
         noMatchesToday: matches.length === 0,
         rawCount: rawCount,
-        mappedCount: matches.length
+        mappedCount: matches.length,
+        httpStatus: 200,
+        debug: Object.assign({}, baseMeta, { httpStatus: 200, fixturesFetched: rawCount, matchesMapped: matches.length })
       };
     }).catch(function (err) {
       try { if (err && !err.host) err.host = hostFromUrl(url); } catch (_) {}
+      err.debug = Object.assign({}, baseMeta, { httpStatus: err.status || 'network', fixturesFetched: 0, error: err.message || String(err) });
       throw err;
     });
   }
@@ -1131,12 +1158,13 @@
         var allLimit = limitReachedCount === providers.length;
         var err = new Error(allLimit ? 'All APIs limit reached' : 'All API providers failed');
         err.allLimitReached = allLimit;
+        err.debug = { provider: (providers[providers.length-1] && (providers[providers.length-1].label || providers[providers.length-1].type)) || 'none', fixturesFetched: 0, httpStatus: 'none', error: err.message };
         return Promise.reject(err);
       }
       var provider = providers[idx++];
       return fetchProviderFixtures(provider, options).then(function (data) {
         markProviderStatus(provider.id, 'working', data && data.noMatchesToday ? 'Working (no matches today)' : 'Working');
-        return { data: data, provider: provider };
+        return { data: data, provider: provider, debug: (data && data.debug) || null };
       }).catch(function (err) {
         var classified = classifyProviderError(err);
         if (classified.status === 'limit_reached') limitReachedCount += 1;
@@ -1193,7 +1221,10 @@ function fetchLiveData(options) {
         cached: false,
         rawCount: (apiFootballData && apiFootballData.rawCount != null) ? apiFootballData.rawCount : matches.length,
         mappedCount: (apiFootballData && apiFootballData.mappedCount != null) ? apiFootballData.mappedCount : matches.length,
-        error: null
+        error: null,
+        provider: activeProvider ? (activeProvider.label || activeProvider.type) : null,
+        providerType: activeProvider ? activeProvider.type : null,
+        debug: (apiFootballData && apiFootballData.debug) || (result && result.debug) || null
       };
 
       // Never cache empty or error results. Only cache when fixtures length > 0.
@@ -1224,7 +1255,11 @@ function fetchLiveData(options) {
       // Never cache empty/error results: clear cache so next Refresh retries.
       try { global.localStorage && global.localStorage.removeItem(STORAGE.fixturesCache); } catch (_) {}
       recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
-      return offlineResult(msg, { rawCount: 0, mappedCount: 0 });
+      var off = offlineResult(msg, { rawCount: 0, mappedCount: 0 });
+      off.debug = err && err.debug ? err.debug : { provider: 'none', fixturesFetched: 0, httpStatus: (err && err.status) || 'network', error: msg };
+      off.provider = off.debug.provider || null;
+      off.providerType = off.debug.providerType || null;
+      return off;
     });
   }
 

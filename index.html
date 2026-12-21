@@ -1951,8 +1951,8 @@
       <div class="summary-strip">
         <div class="summary-left">
           <div class="summary-label">Today's best edge</div>
-          <div class="summary-value"><span id="bestEdgeValue" class="edge-empty">OFFLINE - Connect API key to see live picks</span> <span id="bestEdgeUnit" hidden>value</span></div>
-          <div id="dataStatusBadge" class="data-status-badge offline"><span class="dot" aria-hidden="true"></span><span class="text">OFFLINE - Connect API key to see live picks</span></div>
+          <div class="summary-value"><span id="bestEdgeValue" class="edge-empty">OFFLINE - Connect API provider to see live picks</span> <span id="bestEdgeUnit" hidden>value</span></div>
+          <div id="dataStatusBadge" class="data-status-badge offline"><span class="dot" aria-hidden="true"></span><span class="text">OFFLINE - Connect API provider to see live picks</span></div>
           <div class="home-refresh-controls">
             <div class="home-auto-refresh" id="homeAutoRefresh">Auto-refresh: <strong>every 5 mins</strong></div>
             <button type="button" class="refresh-now-btn" id="refreshNowBtn" aria-label="Refresh live data and Smart Picks now">
@@ -1988,7 +1988,7 @@
 
       <div class="offline-state" id="offlineState" hidden>
         <div class="offline-state-icon" aria-hidden="true">●</div>
-        <div class="offline-state-title">OFFLINE - Connect API key to see live picks</div>
+        <div class="offline-state-title">OFFLINE - Connect API provider to see live picks</div>
         <p class="offline-state-copy">No fake matches, no fake odds, and no demo picks are shown until a valid API-Football key loads live data.</p>
         <button class="btn-primary offline-connect-btn" id="connectApiKeyBtn" type="button">Connect API key</button>
       </div>
@@ -2122,14 +2122,14 @@
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <path d="M12 9V13M12 17H12.01M10.29 3.86L1.82 18C1.64537 18.3024 1.55296 18.6453 1.55199 18.9945C1.55101 19.3437 1.6415 19.6871 1.81445 19.9905C1.98739 20.2939 2.23675 20.5467 2.53773 20.7239C2.83871 20.9011 3.18082 20.9962 3.53 21H20.47C20.8192 20.9962 21.1613 20.9011 21.4623 20.7239C21.7633 20.5467 22.0126 20.2939 22.1856 19.9905C22.3585 19.6871 22.449 19.3437 22.448 18.9945C22.447 18.6453 22.3546 18.3024 22.18 18L13.71 3.86C13.5317 3.56611 13.2807 3.32312 12.9812 3.15448C12.6817 2.98585 12.3437 2.89725 12 2.89725C11.6563 2.89725 11.3183 2.98585 11.0188 3.15448C10.7193 3.32312 10.4683 3.56611 10.29 3.86Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span id="homeStatusText">Live mode only. Connect a valid API-Football key to load real matches and odds.</span>
+          <span id="homeStatusText">Live mode only. Connect a valid API provider in Settings to load real fixtures.</span>
         </p>
       </div>
 
       <footer class="footer">
         <div class="footer-brand">ValueEdge</div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
-        <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API key to see live picks.</div>
+        <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API provider to see live picks.</div>
       </footer>
     </div>
 
@@ -2150,7 +2150,7 @@
       <div class="results-hero" style="margin-bottom:16px;">
         <p class="results-kicker">Live data & settings</p>
         <h1 class="results-title">Connect real match data</h1>
-        <p class="results-match-line" style="margin-top:8px; color:var(--text-muted);">Connect a valid API-Football key to load live matches. No demo or fallback data is shown.</p>
+        <p class="results-match-line" style="margin-top:8px; color:var(--text-muted);">Connect a valid API provider in Settings to load live fixtures. No demo or fallback data is shown.</p>
       </div>
 
       <div class="settings-card" id="apiKeySettingsCard">
@@ -3211,7 +3211,18 @@
       if (need <= 0) return 0;
       return need / (o - 1);
     }
+    function getActiveProviderType() {
+      const dbgType = String(liveData?.providerType || liveData?.debug?.providerType || '').toLowerCase();
+      if (dbgType) return dbgType;
+      const providers = (getLiveModule()?.getProviders?.() || []).filter(p => p.enabled !== false && p.key);
+      providers.sort((a,b)=> (a.priority||0)-(b.priority||0));
+      return String((providers[0] && providers[0].type) || '').toLowerCase();
+    }
     function updateTargetModeUI() {
+      const isFd = getActiveProviderType() === 'football-data';
+      if (tmPslEnabled) { tmPslEnabled.disabled = isFd; tmPslEnabled.style.opacity = isFd ? '0.5' : ''; }
+      const note = document.getElementById('pslFdNote'); if (note) note.style.display = isFd ? '' : 'none';
+
       if (tmBalanceEl && document.activeElement !== tmBalanceEl) tmBalanceEl.value = String(tmState.balance ?? 185);
       if (tmTargetEl && document.activeElement !== tmTargetEl) tmTargetEl.value = String(tmState.target ?? 300);
       if (tmWagerRemainingEl && document.activeElement !== tmWagerRemainingEl) tmWagerRemainingEl.value = String(tmState.wagerRemaining ?? 20);
@@ -3806,11 +3817,13 @@
 
       if (!isLive) {
         badge.className = 'data-status-badge offline';
-        badgeText.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API key to see live picks';
-        bannerValue.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API key to see live picks';
+        badgeText.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API provider to see live picks';
+        bannerValue.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API provider to see live picks';
         bannerValue.className = 'edge-empty';
         if (bannerUnit) bannerUnit.hidden = true;
-        sub.innerHTML = apiKeyError ? ('<strong>Invalid key</strong> - ' + escapeHtml(apiKeyError.replace(/^Invalid key\s*-\s*/i,'')) + '. Fix it in Settings.') : 'Connect a valid API-Football key to load real matches and odds.';
+        const hasWorking = (getLiveModule()?.getProviders?.() || []).some(p => p.status === 'working' && p.enabled !== false && p.key);
+        sub.innerHTML = apiKeyError ? ('<strong>Invalid key</strong> - ' + escapeHtml(apiKeyError.replace(/^Invalid key\s*-\s*/i,'')) + '. Fix it in Settings.')
+          : (hasWorking ? 'A provider is connected. Tap Refresh Live Data Now to load fixtures.' : 'Connect a valid API provider in Settings to load real fixtures.');
         return;
       }
 
@@ -4181,8 +4194,18 @@
         apiFootballStatusPill.classList.toggle('offline', !live);
         apiFootballStatusPill.title = live ? 'Connected to API-Football' : 'Not connected to API-Football';
       }
-      if (dataSourceNoteEl) dataSourceNoteEl.textContent = live ? 'LIVE data connected. Picks are based on live odds and team form.' : 'OFFLINE - Connect API key to see live picks.';
-      if (homeStatusTextEl) homeStatusTextEl.textContent = live ? 'Live data connected. Showing real matches and odds only.' : 'Live mode only. Connect a valid API-Football key to load real matches and odds.';
+      if (dataSourceNoteEl) dataSourceNoteEl.textContent = live ? 'LIVE data connected. Picks are based on live odds and team form.' : 'OFFLINE - Connect API provider to see live picks.';
+      if (homeStatusTextEl) {
+        if (live) {
+          const pt = String(liveData?.providerType || (liveData?.debug?.providerType) || '').toLowerCase();
+          homeStatusTextEl.textContent = pt === 'football-data'
+            ? 'Live fixtures connected (Football-Data). Fixtures only, no odds from Football-Data.'
+            : 'Live data connected. Showing real matches and odds only.';
+        } else {
+          const hasWorking = (getLiveModule()?.getProviders?.() || []).some(p => p.status === 'working' && p.enabled !== false && p.key);
+          homeStatusTextEl.textContent = hasWorking ? 'Provider connected. Tap Refresh Live Data Now.' : 'Live mode only. Connect a valid API provider in Settings to load real fixtures.';
+        }
+      }
     }
 
     function syncLiveStatusUI() {
@@ -4286,9 +4309,10 @@
         const title = offlineStateEl.querySelector('.offline-state-title');
         const copy = offlineStateEl.querySelector('.offline-state-copy');
         const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
-        if (title) title.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : 'OFFLINE - Connect API key to see live picks';
-        if (copy) copy.textContent = apiKeyError ? (apiKeyError + '. Fix the key in Settings to load live picks.') : 'No fake matches, no fake odds, and no demo picks are shown until a valid API-Football key loads live data.';
-        if (btn) btn.style.display = '';
+        const hasWorking = (getLiveModule()?.getProviders?.() || []).some(p => p.status === 'working' && p.enabled !== false && p.key);
+        if (title) title.textContent = apiKeyError ? 'OFFLINE - Invalid API key' : (hasWorking ? 'OFFLINE - Refresh to load live fixtures' : 'OFFLINE - Connect API provider to see live picks');
+        if (copy) copy.textContent = apiKeyError ? (apiKeyError + '. Fix the provider in Settings to load live picks.') : (hasWorking ? 'A provider is connected. Tap Refresh Live Data Now to fetch fixtures.' : 'No fake matches, no fake odds, and no demo picks are shown until a valid provider loads live data.');
+        if (btn) { btn.style.display = ''; btn.textContent = hasWorking ? 'Refresh Live Data Now' : 'Connect API key'; }
       }
 
       // When LIVE but no matches returned, show "No matches today" (NOT an error).
@@ -4305,14 +4329,16 @@
         const title = offlineStateEl.querySelector('.offline-state-title');
         const copy = offlineStateEl.querySelector('.offline-state-copy');
         const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
+        const dbg = liveData?.debug || {};
         if (title) title.textContent = noMatchesToday ? 'No matches today' : 'LIVE - No matches available right now';
         if (copy) copy.textContent = noMatchesToday
-          ? 'Your API key is connected and live. There are no fixtures for today.'
-          : 'Your key is connected. No live matches were returned by the API right now.';
+          ? `Your provider is connected. No fixtures returned (${String(dbg.provider || liveData?.provider || 'provider')}, ${String(dbg.dateFrom || 'today')}..${String(dbg.dateTo || 'today')}).`
+          : 'Your provider is connected. No live matches were returned right now.';
         if (btn) btn.style.display = 'none';
       } else if (offlineStateEl) {
         const btn = offlineStateEl.querySelector('#connectApiKeyBtn');
-        if (btn) btn.style.display = showOffline ? '' : 'none';
+        const hasWorking = (getLiveModule()?.getProviders?.() || []).some(p => p.status === 'working' && p.enabled !== false && p.key);
+        if (btn) { btn.style.display = showOffline ? '' : 'none'; btn.textContent = hasWorking ? 'Refresh Live Data Now' : 'Connect API key'; }
       }
       updateHeaderStatusPill();
     }
@@ -4332,7 +4358,13 @@
       const withOdds = countMatchesWithOdds(getAllMatches());
       const err = (extra.error ?? liveData?.error ?? lastLiveLoadError ?? (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : '')) || 'none';
       const errText = String(err || 'none').trim() || 'none';
-      el.textContent = 'DEBUG raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
+      const dbg = liveData?.debug || {};
+      const provider = dbg.provider || liveData?.provider || 'none';
+      const fixturesFetched = (dbg.fixturesFetched != null ? dbg.fixturesFetched : (dbg.rawCount != null ? dbg.rawCount : raw));
+      const df = dbg.dateFrom || '--';
+      const dt = dbg.dateTo || '--';
+      const http = dbg.httpStatus ?? (liveData?.error ? 'error' : (liveData ? 200 : 'none'));
+      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' dateFrom=' + df + ' dateTo=' + dt + ' http=' + http + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
     }
 
     function updateLiveDataMetaUI() {
@@ -4423,7 +4455,7 @@
         }
         if (showFeedback) {
           if (getApiFootballStatus() === 'LIVE') showToast('Live data updated' + (merged ? ' · ' + merged + ' match(es) synced' : ''));
-          else showToast('OFFLINE - Connect API key to see live picks');
+          else showToast('OFFLINE - Connect API provider to see live picks');
         }
         return { ok: getApiFootballStatus() === 'LIVE', source: liveData?.source, merged, payload: liveData };
       } catch (err) {
@@ -4442,7 +4474,7 @@
         window.updateBanner?.(window.smartPicksResults);
         const apiErr = mod.getApiKeyError?.();
         if (apiErr) showApiKeyError(apiErr);
-        if (showFeedback) showToast(apiErr ? 'Invalid key - check and try again' : 'OFFLINE - Connect API key to see live picks');
+        if (showFeedback) showToast(apiErr ? 'Invalid key - check and try again' : 'OFFLINE - Connect API provider to see live picks');
         return { ok: false, error: lastLiveLoadError };
       } finally {
         if (refreshLiveBtn) { refreshLiveBtn.disabled = false; refreshLiveBtn.textContent = 'Refresh Live Data Now'; }
@@ -5479,20 +5511,47 @@
     });
     bindSlipModalEvents();
 
+    function isFootballDataTopLeagueMatch(m) {
+      const code = String(m?.leagueCode || (String(m?.leagueId||'').startsWith('fd-') ? String(m.leagueId).slice(3) : '') || '').toUpperCase();
+      const allowed = new Set(['PL','PD','SA','BL1','FL1','CL']);
+      return allowed.has(code);
+    }
+    function getTopLeagueUpcomingMatchesForBuild() {
+      const activeType = getActiveProviderType();
+      if (activeType === 'football-data') {
+        const all = (getAllMatches() || []).filter(isFootballDataTopLeagueMatch).filter(isUpcomingKickoffInScanWindow);
+        all.sort((a,b) => {
+          const ta = Date.parse(a?.commenceTime || a?.kickoff || a?.date || 0) || 0;
+          const tb = Date.parse(b?.commenceTime || b?.kickoff || b?.date || 0) || 0;
+          return ta - tb;
+        });
+        return all;
+      }
+      return getTopLeagueUpcomingMatches();
+    }
+
     async function runAutoBuildTargetMode() {
       const scanWindow = '1h-48h';
-      const topLeagueUpcoming = getTopLeagueUpcomingMatches();
+      const activeProviderType = getActiveProviderType();
+      const topLeagueUpcoming = getTopLeagueUpcomingMatchesForBuild();
       const topFound = topLeagueUpcoming.length;
       const candidates = topLeagueUpcoming.slice(0,15);
       const matchesScanned = candidates.length;
       const topOnlyLabel = tmState.topLeaguesOnly === false ? 'off' : 'on';
-      const pslLabel = tmState.pslEnabled === true ? 'on' : 'off';
+      const pslLabel = (activeProviderType === 'football-data') ? 'n/a (Football-Data)' : (tmState.pslEnabled === true ? 'on' : 'off');
       let oddsFetched = 0; let oddsCached = 0; let oddsError = 'none';
       let oddsNetworkErrors = 0; let oddsNetworkDisabled = false;
       let predFetched = 0; let predCached = 0; let predError = 'none'; let predStatus = 'none'; let predErrField = 'none';
       let predNetworkDisabled = false; let lastPredUrl = 'none';
       function updateTmDebug() {
-        tmDebugEl.textContent = `DEBUG scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        const dbg = liveData?.debug || {};
+        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} http=${dbg.httpStatus ?? '--'} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+      }
+      if (activeProviderType === 'football-data') {
+        setTmStatus('Football-Data provides fixtures only (no odds/predictions). Smart Picks / Auto Build unavailable for this provider. Showing fixtures only.', 'err');
+        updateTmDebug();
+        updateTargetModeUI();
+        return;
       }
       setTmStatus(`Top league upcoming found=${topFound}.`, topFound ? '' : 'err');
       updateTmDebug();
@@ -5864,8 +5923,8 @@
           showToast('Updated: Just now · ' + updatedAt);
         } else {
           const err = getLiveModule()?.getApiKeyError?.();
-          setRefreshStatus(err ? ('❌ ' + err) : 'OFFLINE - Connect API key to see live picks', err ? 'err' : '');
-          showToast(err ? 'Invalid key - check and try again' : 'OFFLINE - Connect API key to see live picks');
+          setRefreshStatus(err ? ('❌ ' + err) : 'OFFLINE - Connect API provider to see live picks', err ? 'err' : '');
+          showToast(err ? 'Invalid key - check and try again' : 'OFFLINE - Connect API provider to see live picks');
         }
       } catch (error) {
         console.error('Manual refresh failed', error);
@@ -6307,7 +6366,13 @@
       refreshLiveBtn.addEventListener('click', handleRefreshLiveNowClick);
     }
 
-    function goToApiKeyInput() {
+    async function goToApiKeyInput() {
+      const hasWorking = (getLiveModule()?.getProviders?.() || []).some(p => p.status === 'working' && p.enabled !== false && p.key);
+      if (hasWorking) {
+        // "Refresh" CTA when a provider is already working.
+        try { await refreshLiveData({ showFeedback: true, force: true, sport: currentSport }); } catch (e) { showSettings(); }
+        return;
+      }
       showSettings();
       setTimeout(() => {
         renderSavedProvidersUI();
@@ -6316,7 +6381,14 @@
         providersListEl?.querySelector('[data-f="key"]')?.focus({ preventScroll: true });
       }, 120);
     }
-    connectApiKeyBtn?.addEventListener('click', goToApiKeyInput);
+    connectApiKeyBtn?.addEventListener('click', () => { goToApiKeyInput(); });
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('#connectApiKeyBtn') : null;
+      if (!b) return;
+      if (b === connectApiKeyBtn) return; // handled above
+      e.preventDefault();
+      goToApiKeyInput();
+    });
 
 
     autoRefreshToggle?.addEventListener('change', () => {
