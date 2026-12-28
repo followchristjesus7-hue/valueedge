@@ -2041,7 +2041,7 @@
           <button type="button" class="btn-secondary" id="tmClearLogBtn" style="pointer-events:auto;">Clear Pick Log</button>
         </div>
         <div id="tmStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Target mode ready.</div>
-        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG scan=1h-48h topFound=0 scanned=0 topOnly=on psl=off oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
+        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- scan=1h-48h topFound=0 scanned=0 topOnly=on psl=off oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
         <div id="tmResults" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;"></div>
         <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Pick Log</div>
@@ -2084,7 +2084,13 @@
         </div>
         <div class="filter-meta">
           <span class="filter-meta-text" id="filterMetaText">Showing all leagues</span>
-          <button class="filter-clear" id="clearFiltersBtn" type="button">Clear filters</button>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--text-muted);cursor:pointer;user-select:none;">
+              <span>Live only</span>
+              <input type="checkbox" class="toggle" id="liveOnlyToggle" style="width:38px;height:22px;" aria-label="Show live matches only">
+            </label>
+            <button class="filter-clear" id="clearFiltersBtn" type="button">Clear filters</button>
+          </div>
         </div>
       </div>
 
@@ -2127,7 +2133,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge</div>
+        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3018</span></div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
         <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API provider to see live picks.</div>
       </footer>
@@ -2188,7 +2194,7 @@
           <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
         <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
-        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG raw=0 mapped=0 merged=0 stored=0 rendered=0 withOdds=0 error=none</div>
+        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- raw=0 mapped=0 merged=0 stored=0 rendered=0 withOdds=0 error=none</div>
         <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 60 min cache</div>
         <div class="toggle-line">
           <div>
@@ -2311,7 +2317,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge</div>
+        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3018</span></div>
         <div>For informational use only. 18+ Bet responsibly.</div>
       </footer>
     </div>
@@ -2546,6 +2552,7 @@
     let selectedCountry = 'all';
     let searchQuery = '';
     let selectedMatchId = null;
+    let liveOnlyToggle = false;
     let lastUploadedImageUrl = null;
     let lastScanMeta = { name: 'sample-slip.jpg', time: null };
     const FOLLOW_KEY = 'valueedge_followed_leagues_v1';
@@ -3528,11 +3535,21 @@
     function getFilteredMatches() {
       const q = searchQuery.trim().toLowerCase();
       let list = getSportMatches(currentSport).filter(match => {
-        // All Matches must show ALL merged matches regardless of odds/date/status.
-        // Only League/Country/Search filters may hide them.
+        // League/Country/Search filters apply. LIVE toggle controls status view.
+        // LIVE toggle OFF => show upcoming SCHEDULED/TIMED fixtures (not live-only).
+        // LIVE toggle ON  => show LIVE matches only.
         const league = getLeague(match.leagueId);
         const country = getMatchCountry(match);
         const leagueName = getMatchLeagueName(match);
+        const st = String(match?.status || match?.liveData?.status || '').toLowerCase();
+        const isLiveMatch = st === 'live' || st === 'in_play' || st === 'paused';
+        const isUpcomingMatch = !isLiveMatch && st !== 'finished' && st !== 'ft' && st !== 'aet' && st !== 'pen';
+        if (liveOnlyToggle) {
+          if (!isLiveMatch) return false;
+        } else {
+          // Default view: upcoming/scheduled/timed fixtures (includes Football-Data SCHEDULED/TIMED mapped as upcoming)
+          if (!isUpcomingMatch) return false;
+        }
         if (selectedCountry !== 'all' && country !== selectedCountry) return false;
         if (selectedLeagueId !== 'all' && match.leagueId !== selectedLeagueId) return false;
         if (q) {
@@ -3545,7 +3562,7 @@
         return true;
       });
 
-      // Show all merged matches sorted by kickoff.
+      // Show filtered matches sorted by kickoff.
       list.sort((a, b) => {
         const ka = getMatchKickoffTs(a);
         const kb = getMatchKickoffTs(b);
@@ -4364,7 +4381,8 @@
       const df = dbg.dateFrom || '--';
       const dt = dbg.dateTo || '--';
       const http = dbg.httpStatus ?? (liveData?.error ? 'error' : (liveData ? 200 : 'none'));
-      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' dateFrom=' + df + ' dateTo=' + dt + ' http=' + http + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
+      // v3018: DEBUG line must start with this exact field order/prefix.
+      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
     }
 
     function updateLiveDataMetaUI() {
@@ -5202,11 +5220,22 @@
       renderMatches();
     });
 
+    const liveOnlyToggleEl = document.getElementById('liveOnlyToggle');
+    if (liveOnlyToggleEl) {
+      liveOnlyToggleEl.checked = !!liveOnlyToggle;
+      liveOnlyToggleEl.addEventListener('change', () => {
+        liveOnlyToggle = !!liveOnlyToggleEl.checked;
+        resetRenderLimit();
+        renderMatches();
+      });
+    }
+
     clearFiltersBtn.addEventListener('click', () => {
       selectedLeagueId = 'all';
       selectedCountry = 'all';
       searchQuery = '';
       matchSearch.value = '';
+      if (liveOnlyToggleEl) { liveOnlyToggle = false; liveOnlyToggleEl.checked = false; }
       resetRenderLimit();
       refreshFilters();
       renderMatches();
@@ -5545,7 +5574,7 @@
       let predNetworkDisabled = false; let lastPredUrl = 'none';
       function updateTmDebug() {
         const dbg = liveData?.debug || {};
-        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} http=${dbg.httpStatus ?? '--'} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} http=${dbg.httpStatus ?? '--'} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
       if (activeProviderType === 'football-data') {
         setTmStatus('Football-Data provides fixtures only (no odds/predictions). Smart Picks / Auto Build unavailable for this provider. Showing fixtures only.', 'err');
