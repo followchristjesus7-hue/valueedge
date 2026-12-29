@@ -2041,7 +2041,7 @@
           <button type="button" class="btn-secondary" id="tmClearLogBtn" style="pointer-events:auto;">Clear Pick Log</button>
         </div>
         <div id="tmStatus" class="api-status-line" aria-live="polite" style="margin-top:10px;">Target mode ready.</div>
-        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- scan=1h-48h topFound=0 scanned=0 topOnly=on psl=off oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
+        <div class="tiny-note" id="tmDebug" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- savedCount=0 enabledCount=0 scan=1h-48h topFound=0 scanned=0 topOnly=on psl=off oddsFetched=0 oddsError=none oddsDisabled=none predFetched=0 predStatus=none predErr=none predUrl=none predDisabled=none cached=0 newCalls=0</div>
         <div id="tmResults" style="margin-top:12px;display:flex;flex-direction:column;gap:10px;"></div>
         <div style="margin-top:12px;border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;">
           <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:8px;">Pick Log</div>
@@ -2133,7 +2133,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3018</span></div>
+        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3019</span></div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
         <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API provider to see live picks.</div>
       </footer>
@@ -2194,7 +2194,7 @@
           <button id="refreshLiveBtn" class="btn-secondary primary" type="button" style="pointer-events:auto; position:relative; z-index:5;">Refresh Live Data Now</button>
         </div>
         <div id="refreshStatus" class="api-status-line" aria-live="polite">Status: Waiting for refresh</div>
-        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- raw=0 mapped=0 merged=0 stored=0 rendered=0 withOdds=0 error=none</div>
+        <div id="debugStatus" class="tiny-note" style="margin-top:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG provider=none fixturesFetched=0 http=none dateFrom=-- dateTo=-- savedCount=0 enabledCount=0 raw=0 mapped=0 merged=0 stored=0 rendered=0 withOdds=0 error=none</div>
         <div id="cacheStatus" class="tiny-note" style="margin-top:8px;">Last fetch: 60 min cache</div>
         <div class="toggle-line">
           <div>
@@ -2317,7 +2317,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3018</span></div>
+        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3019</span></div>
         <div>For informational use only. 18+ Bet responsibly.</div>
       </footer>
     </div>
@@ -4381,8 +4381,10 @@
       const df = dbg.dateFrom || '--';
       const dt = dbg.dateTo || '--';
       const http = dbg.httpStatus ?? (liveData?.error ? 'error' : (liveData ? 200 : 'none'));
-      // v3018: DEBUG line must start with this exact field order/prefix.
-      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
+      const savedCount = (dbg.savedCount != null ? dbg.savedCount : ((getLiveModule()?.getProviders?.() || []).length));
+      const enabledCount = (dbg.enabledCount != null ? dbg.enabledCount : ((getLiveModule()?.getProviders?.() || []).filter(p => p && p.enabled && p.key).length));
+      // v3019: DEBUG line must start with this exact field order/prefix.
+      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
     }
 
     function updateLiveDataMetaUI() {
@@ -4543,8 +4545,8 @@
       if (scheduledRefreshInFlight || refreshNowInFlight) return;
       scheduledRefreshInFlight = true;
       try {
-        // Auto refresh should use cache rules? force true means real refresh; but interval is user-chosen (>=1min).
-        await refreshLiveData({ silent: true, force: true });
+        // Auto load/auto refresh uses cache when fresh; manual Refresh bypasses cache via force:true.
+        await refreshLiveData({ silent: true, force: false });
         updateCacheStatusUI();
       } finally {
         scheduledRefreshInFlight = false;
@@ -5574,7 +5576,9 @@
       let predNetworkDisabled = false; let lastPredUrl = 'none';
       function updateTmDebug() {
         const dbg = liveData?.debug || {};
-        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} http=${dbg.httpStatus ?? '--'} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        const savedCount = (dbg.savedCount != null ? dbg.savedCount : ((getLiveModule()?.getProviders?.() || []).length));
+        const enabledCount = (dbg.enabledCount != null ? dbg.enabledCount : ((getLiveModule()?.getProviders?.() || []).filter(p => p && p.enabled && p.key).length));
+        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} http=${dbg.httpStatus ?? '--'} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} savedCount=${savedCount} enabledCount=${enabledCount} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
       }
       if (activeProviderType === 'football-data') {
         setTmStatus('Football-Data provides fixtures only (no odds/predictions). Smart Picks / Auto Build unavailable for this provider. Showing fixtures only.', 'err');

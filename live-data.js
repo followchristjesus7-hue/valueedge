@@ -728,44 +728,58 @@
 
     var base = normalizeBaseUrl((provider && provider.baseUrl) || providerDefaultBaseUrl('api-football') || 'https://v3.football.api-sports.io');
     var date = options.date || getTodayDate();
+    var dateTo = options.dateTo || datePlusDays(date, 1); // fetch today + tomorrow for upcoming fixtures
     var headers = { 'x-apisports-key': key };
-    var debugMeta = { provider: (provider && (provider.label || provider.type)) || 'API-Football', providerType: (provider && provider.type) || 'api-football', dateFrom: date, dateTo: date, httpStatus: null, fixturesFetched: 0 };
+    var debugMeta = { provider: (provider && (provider.label || provider.type)) || 'API-Football', providerType: (provider && provider.type) || 'api-football', dateFrom: date, dateTo: dateTo, httpStatus: null, fixturesFetched: 0 };
     var calls = 0;
     var validKeyResponse = false;
     var authError = null;
     var hadNetworkError = false;
     var lastHttpStatus = null;
 
-    // Primary endpoint (correct, date-based): today's fixtures including not-started/live/finished.
-    // Use exact requested endpoint format.
-    var url = base + '/fixtures?date=' + encodeURIComponent(date);
-    calls += 1;
-
-    return fetchJson(url, { headers: headers }, 20000).then(function (json) {
-      incrementApiUsage(1);
-      var errors = json && json.errors;
-      var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
-      if (hasErrors) {
-        var msg = '';
-        if (typeof errors === 'string') msg = errors;
-        else if (Array.isArray(errors)) msg = String(errors[0] || 'API error');
-        else if (errors && typeof errors === 'object') {
-          var vals = Object.keys(errors).map(function (k) { return errors[k]; }).filter(Boolean);
-          msg = vals.length ? String(vals[0]) : 'API error';
+    function fetchDay(day) {
+      var url = base + '/fixtures?date=' + encodeURIComponent(day);
+      calls += 1;
+      return fetchJson(url, { headers: headers }, 20000).then(function (json) {
+        incrementApiUsage(1);
+        var errors = json && json.errors;
+        var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
+        if (hasErrors) {
+          var msg = '';
+          if (typeof errors === 'string') msg = errors;
+          else if (Array.isArray(errors)) msg = String(errors[0] || 'API error');
+          else if (errors && typeof errors === 'object') {
+            var vals = Object.keys(errors).map(function (k) { return errors[k]; }).filter(Boolean);
+            msg = vals.length ? String(vals[0]) : 'API error';
+          }
+          var lower = String(msg || '').toLowerCase();
+          if (lower.indexOf('key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0 || lower.indexOf('auth') >= 0) {
+            var authErr = new Error(msg || 'Invalid key - check and try again');
+            authErr.auth = true;
+            throw authErr;
+          }
+          console.error('[ValueEdge] API-Football fixtures error:', msg, json);
+          throw new Error(msg || 'Fixtures fetch failed');
         }
-        var lower = String(msg || '').toLowerCase();
-        if (lower.indexOf('key') >= 0 || lower.indexOf('token') >= 0 || lower.indexOf('subscription') >= 0 || lower.indexOf('auth') >= 0) {
-          throw new Error(msg || 'Invalid key - check and try again');
-        }
-        console.error('[ValueEdge] API-Football fixtures error:', msg, json);
-        // Non-auth API error: treat as no valid data.
-        throw new Error(msg || 'Fixtures fetch failed');
-      }
+        validKeyResponse = true;
+        var fixtures = (json && json.response) || [];
+        return Array.isArray(fixtures) ? fixtures : [];
+      });
+    }
 
-      validKeyResponse = true;
-      var fixtures = (json && json.response) || [];
+    // Primary endpoint (correct, date-based): today's fixtures. Also fetch tomorrow so upcoming fixtures appear.
+    return fetchDay(date).then(function (fixturesToday) {
+      return fetchDay(dateTo).then(function (fixturesTomorrow) {
+        return fixturesToday.concat(fixturesTomorrow);
+      }).catch(function (e) {
+        // If tomorrow fails but today succeeded, still return today's fixtures.
+        console.warn('[ValueEdge] API-Football tomorrow fixtures fetch failed, using today only:', e && e.message);
+        hadNetworkError = true;
+        return fixturesToday;
+      });
+    }).then(function (fixtures) {
       var rawCount = Array.isArray(fixtures) ? fixtures.length : 0;
-      console.log('[ValueEdge] fixtures count=', rawCount, 'date=', date);
+      console.log('[ValueEdge] fixtures count=', rawCount, 'date=', date, 'to=', dateTo);
       var mappedList = fixtures.map(function (f) { return normalizeApiFootballFixture(f, f.league || null); });
       var mappedCount = mappedList.length;
       var seen = Object.create(null);
@@ -785,7 +799,7 @@
           throw err;
         }
         // Key/endpoint worked but no games today: this is NOT an error.
-        console.info('[ValueEdge] No matches today for', date);
+        console.info('[ValueEdge] No matches today for', date, 'to', dateTo);
         return {
           source: SOURCES.API_FOOTBALL,
           lastUpdated: new Date().toISOString(),
@@ -794,7 +808,9 @@
           note: 'No matches today',
           noMatchesToday: true,
           rawCount: rawCount,
-          mappedCount: mappedCount
+          mappedCount: mappedCount,
+          httpStatus: 200,
+          debug: Object.assign({}, debugMeta, { httpStatus: 200, fixturesFetched: rawCount, matchesMapped: mappedCount, dateFrom: date, dateTo: dateTo })
         };
       }
 
@@ -1139,36 +1155,79 @@
     return { status: 'failed', message: msg };
   }
 
-  // Try enabled providers in priority order. Stop at the first success.
+  function getProviderSelectionMeta() {
+    var all = getProviders();
+    var enabled = all.filter(function (p) { return p && p.enabled && p.key; });
+    enabled.sort(function (a, b) { return (a.priority || 0) - (b.priority || 0); });
+    return { all: all, enabled: enabled, savedCount: all.length, enabledCount: enabled.length, selected: enabled[0] || null };
+  }
+
+  // Try enabled providers in priority order (any supported type). Stop at the first success.
   // Limit/quota/auth/format failures mark that provider and fall through to the next one.
   function fetchProviderFixturesChain(options) {
-    var providers = getProviders().filter(function (p) { return p && p.enabled && p.key; });
-    providers.sort(function (a, b) { return (a.priority || 0) - (b.priority || 0); });
+    var meta = getProviderSelectionMeta();
+    var providers = meta.enabled.slice();
     if (!providers.length) {
-      var noProv = new Error('No enabled API providers with keys configured');
+      var noProv = new Error(meta.savedCount === 0 ? 'No saved API providers' : 'No enabled API providers with keys configured');
       noProv.noProviders = true;
+      noProv.debug = {
+        provider: (meta.savedCount === 0 ? 'none' : ((meta.all[0] && (meta.all[0].label || meta.all[0].type)) || 'none')),
+        providerType: (meta.savedCount === 0 ? 'none' : ((meta.all[0] && meta.all[0].type) || 'none')),
+        fixturesFetched: 0,
+        httpStatus: 'none',
+        dateFrom: (options && options.date) || getTodayDate(),
+        dateTo: (options && options.date) || getTodayDate(),
+        savedCount: meta.savedCount,
+        enabledCount: meta.enabledCount,
+        error: noProv.message
+      };
       return Promise.reject(noProv);
     }
 
     var idx = 0;
     var limitReachedCount = 0;
+    var lastDebug = null;
 
     function tryNext() {
       if (idx >= providers.length) {
         var allLimit = limitReachedCount === providers.length;
         var err = new Error(allLimit ? 'All APIs limit reached' : 'All API providers failed');
         err.allLimitReached = allLimit;
-        err.debug = { provider: (providers[providers.length-1] && (providers[providers.length-1].label || providers[providers.length-1].type)) || 'none', fixturesFetched: 0, httpStatus: 'none', error: err.message };
+        err.debug = Object.assign({}, lastDebug || {}, {
+          provider: (lastDebug && lastDebug.provider) || ((providers[providers.length-1] && (providers[providers.length-1].label || providers[providers.length-1].type)) || 'none'),
+          providerType: (lastDebug && lastDebug.providerType) || ((providers[providers.length-1] && providers[providers.length-1].type) || 'none'),
+          fixturesFetched: (lastDebug && lastDebug.fixturesFetched) || 0,
+          httpStatus: (lastDebug && lastDebug.httpStatus) || 'none',
+          savedCount: meta.savedCount,
+          enabledCount: meta.enabledCount,
+          error: err.message
+        });
         return Promise.reject(err);
       }
       var provider = providers[idx++];
       return fetchProviderFixtures(provider, options).then(function (data) {
         markProviderStatus(provider.id, 'working', data && data.noMatchesToday ? 'Working (no matches today)' : 'Working');
-        return { data: data, provider: provider, debug: (data && data.debug) || null };
+        var dbg = Object.assign({}, (data && data.debug) || {}, {
+          provider: (provider.label || provider.type),
+          providerType: provider.type,
+          savedCount: meta.savedCount,
+          enabledCount: meta.enabledCount
+        });
+        if (data) data.debug = dbg;
+        return { data: data, provider: provider, debug: dbg };
       }).catch(function (err) {
         var classified = classifyProviderError(err);
         if (classified.status === 'limit_reached') limitReachedCount += 1;
         try { markProviderStatus(provider.id, classified.status, classified.message); } catch (_) {}
+        lastDebug = Object.assign({}, err && err.debug || {}, {
+          provider: (provider.label || provider.type),
+          providerType: provider.type,
+          savedCount: meta.savedCount,
+          enabledCount: meta.enabledCount,
+          httpStatus: (err && err.debug && err.debug.httpStatus) || err.status || 'network',
+          fixturesFetched: (err && err.debug && err.debug.fixturesFetched) || 0,
+          error: classified.message
+        });
         console.warn('[ValueEdge] Provider ' + (provider.label || provider.type) + ' failed:', classified.message, '- trying next enabled provider');
         return tryNext();
       });
@@ -1181,17 +1240,35 @@ function fetchLiveData(options) {
     var opts = options || {};
     var now = new Date().toISOString();
     var today = getTodayDate();
-    var enabledProviders = getProviders().filter(function (p) { return p && p.enabled && p.key; });
+    var meta = getProviderSelectionMeta();
+    var enabledProviders = meta.enabled;
 
     if (!enabledProviders.length) {
-      recordApiFootballHealth(false, { message: 'No enabled API providers with keys configured' });
-      return Promise.resolve(offlineResult('No enabled API providers with keys configured'));
+      var noProvMsg = meta.savedCount === 0 ? 'No saved API providers' : 'No enabled API providers with keys configured';
+      recordApiFootballHealth(false, { message: noProvMsg });
+      var offNo = offlineResult(noProvMsg);
+      offNo.debug = {
+        provider: (meta.savedCount === 0 ? 'none' : ((meta.all[0] && (meta.all[0].label || meta.all[0].type)) || 'none')),
+        providerType: (meta.savedCount === 0 ? 'none' : ((meta.all[0] && meta.all[0].type) || 'none')),
+        fixturesFetched: 0,
+        httpStatus: 'none',
+        dateFrom: today,
+        dateTo: today,
+        savedCount: meta.savedCount,
+        enabledCount: meta.enabledCount,
+        error: noProvMsg
+      };
+      offNo.provider = offNo.debug.provider;
+      offNo.providerType = offNo.debug.providerType;
+      return Promise.resolve(offNo);
     }
 
     var cache = getFixturesCache();
     if (!opts.force && isFixturesCacheFresh(cache, today) && Array.isArray(cache.matches) && cache.matches.length > 0) {
       console.log('[ValueEdge] Using cached fixtures (60 min cache):', cache.lastUpdated);
       recordApiFootballHealth(true, { noMatchesToday: false, message: '' });
+      var cachedProvider = (cache && (cache.provider || (cache.debug && cache.debug.provider))) || (meta.selected && (meta.selected.label || meta.selected.type)) || 'cache';
+      var cachedProviderType = (cache && (cache.providerType || (cache.debug && cache.debug.providerType))) || (meta.selected && meta.selected.type) || null;
       return Promise.resolve({
         source: SOURCES.API_FOOTBALL,
         lastUpdated: cache.lastUpdated || now,
@@ -1202,7 +1279,20 @@ function fetchLiveData(options) {
         cached: true,
         rawCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
         mappedCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
-        error: null
+        error: null,
+        provider: cachedProvider,
+        providerType: cachedProviderType,
+        debug: Object.assign({}, (cache && cache.debug) || {}, {
+          provider: cachedProvider,
+          providerType: cachedProviderType,
+          fixturesFetched: Array.isArray(cache.matches) ? cache.matches.length : 0,
+          httpStatus: (cache && cache.debug && cache.debug.httpStatus) || 'cache',
+          dateFrom: (cache && cache.debug && cache.debug.dateFrom) || today,
+          dateTo: (cache && cache.debug && cache.debug.dateTo) || today,
+          savedCount: meta.savedCount,
+          enabledCount: meta.enabledCount,
+          cached: true
+        })
       });
     }
 
@@ -1255,8 +1345,25 @@ function fetchLiveData(options) {
       // Never cache empty/error results: clear cache so next Refresh retries.
       try { global.localStorage && global.localStorage.removeItem(STORAGE.fixturesCache); } catch (_) {}
       recordApiFootballHealth(false, invalid ? { invalid: true, message: msg } : { message: msg });
+      var metaNow = getProviderSelectionMeta();
       var off = offlineResult(msg, { rawCount: 0, mappedCount: 0 });
-      off.debug = err && err.debug ? err.debug : { provider: 'none', fixturesFetched: 0, httpStatus: (err && err.status) || 'network', error: msg };
+      var fallbackProvider = (metaNow.selected && (metaNow.selected.label || metaNow.selected.type)) || (metaNow.savedCount === 0 ? 'none' : ((metaNow.all[0] && (metaNow.all[0].label || metaNow.all[0].type)) || 'none'));
+      var fallbackType = (metaNow.selected && metaNow.selected.type) || (metaNow.savedCount === 0 ? 'none' : ((metaNow.all[0] && metaNow.all[0].type) || 'none'));
+      off.debug = Object.assign({
+        provider: fallbackProvider,
+        providerType: fallbackType,
+        fixturesFetched: 0,
+        httpStatus: (err && err.status) || 'network',
+        dateFrom: today,
+        dateTo: today,
+        savedCount: metaNow.savedCount,
+        enabledCount: metaNow.enabledCount,
+        error: msg
+      }, (err && err.debug) || {});
+      if (!off.debug.provider || off.debug.provider === 'none') { off.debug.provider = fallbackProvider; off.debug.providerType = fallbackType; }
+      off.debug.savedCount = metaNow.savedCount;
+      off.debug.enabledCount = metaNow.enabledCount;
+      off.debug.error = off.debug.error || msg;
       off.provider = off.debug.provider || null;
       off.providerType = off.debug.providerType || null;
       return off;
