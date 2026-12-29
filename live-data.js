@@ -41,6 +41,10 @@
     oddsRemaining: 'valueedge_odds_api_remaining_v1',
     usage: 'valueedge_api_usage_v1'
   };
+  var DAILY_REQUEST_LIMIT = 100;
+  var DAILY_REQUEST_STOP_AT = 90;
+  var MANUAL_REFRESH_MIN_BYPASS_MS = 15 * 60 * 1000;
+  var _refreshRequestCount = 0;
 
   var SOURCES = {
     API_FOOTBALL: 'API-FOOTBALL',
@@ -398,10 +402,13 @@
     return { error: 'format_not_supported' };
   }
 
-  async function testProvider(provider) {
+  async function testProviderInner(provider) {
     var p = normalizeProvider(provider, 0);
     if (!p.key) {
-      return { ok: false, status: 'failed', message: 'Missing API key' };
+      return { ok: false, status: 'failed', message: 'Missing API key', requestsThisRefresh: 0 };
+    }
+    if (p.type === 'api-football' && !canMakeApiRequest()) {
+      return { ok: false, status: 'limit_reached', message: budgetGuardError().message, budgetBlocked: true, requestsThisRefresh: 0 };
     }
     var date = getTodayDate();
     var url = providerTestUrl(p, date);
@@ -453,6 +460,17 @@
       // Network/CORS/abort errors have no HTTP status; include the host tried instead of generic "NetworkError".
       return { ok: false, status: 'failed', message: 'Failed (network/CORS) from ' + host + (msg2 ? (': ' + msg2) : '') };
     }
+  }
+
+  async function testProvider(provider) {
+    // Test button counts as a request (1 request) toward the daily free-plan budget.
+    startRefreshRequestCounter(1);
+    var p = normalizeProvider(provider, 0);
+    if (p.type === 'api-football' && !canMakeApiRequest()) {
+      return { ok: false, status: 'limit_reached', message: budgetGuardError().message, budgetBlocked: true, requestsThisRefresh: 0 };
+    }
+    var res = await testProviderInner(provider);
+    return Object.assign({}, res, { requestsThisRefresh: getRefreshRequestCount() });
   }
 
   function validateApiKey(key) {
@@ -592,12 +610,15 @@
   function getRefreshInterval() {
     var stored = read(STORAGE.refreshInterval, 60);
     var mins = parseInt(stored, 10);
-    if (!isFinite(mins) || mins < 1 || mins > 120) return 60;
+    if (!isFinite(mins) || mins < 15 || mins > 120) mins = Math.max(15, (isFinite(mins) ? mins : 60));
+    if (mins < 15) mins = 15;
     return mins;
   }
   function setRefreshInterval(minutes) {
     var mins = parseInt(minutes, 10);
-    if (!isFinite(mins) || mins < 1 || mins > 120) mins = 5;
+    if (!isFinite(mins)) mins = 15;
+    if (mins < 15) mins = 15;
+    if (mins > 120) mins = 120;
     write(STORAGE.refreshInterval, mins);
     return mins;
   }
@@ -606,9 +627,12 @@
     var usage = read(STORAGE.usage, null);
     var date = todayKey();
     if (!usage || usage.date !== date) {
-      usage = { date: date, used: 0, limit: 100 };
+      usage = { date: date, used: 0, limit: DAILY_REQUEST_LIMIT };
       write(STORAGE.usage, usage);
     }
+    usage.limit = DAILY_REQUEST_LIMIT;
+    usage.stopAt = DAILY_REQUEST_STOP_AT;
+    usage.remainingBudget = Math.max(0, DAILY_REQUEST_STOP_AT - (Number(usage.used) || 0));
     return usage;
   }
 
@@ -618,6 +642,48 @@
     usage.date = todayKey();
     write(STORAGE.usage, usage);
     return usage;
+  }
+
+  function noteDirectApiFootballRequest(url) {
+    _refreshRequestCount = (_refreshRequestCount | 0) + 1;
+    incrementApiUsage(1);
+    return _refreshRequestCount;
+  }
+
+  function canMakeApiRequest() {
+    var usage = getApiUsage();
+    return (Number(usage.used) || 0) < DAILY_REQUEST_STOP_AT;
+  }
+
+  function budgetGuardError() {
+    var usage = getApiUsage();
+    var err = new Error('Daily API budget guard: ' + (usage.used || 0) + '/' + DAILY_REQUEST_LIMIT + ' used (stopped at ' + DAILY_REQUEST_STOP_AT + '). No more requests today.');
+    err.budgetGuard = true;
+    err.status = 'budget';
+    return err;
+  }
+
+  var _refreshRequestBudget = Infinity;
+  function startRefreshRequestCounter(maxRequests) { _refreshRequestCount = 0; _refreshRequestBudget = (Number(maxRequests) > 0 ? Number(maxRequests) : Infinity); }
+  function getRefreshRequestCount() { return _refreshRequestCount | 0; }
+  function getRefreshRequestBudget() { return _refreshRequestBudget; }
+  function noteRefreshRequest(url, providerType) {
+    // Count API-Football HTTP requests against the 100/day free-plan guard.
+    // (Football-Data/TheSportsDB requests are tracked separately by their own quotas; we still count them here for visibility when routed through this client.)
+    _refreshRequestCount = (_refreshRequestCount | 0) + 1;
+    return _refreshRequestCount;
+  }
+  function getFixturesCacheAgeMs() {
+    var cache = getFixturesCache();
+    var t = cache && cache.fetchedAt ? Date.parse(cache.fetchedAt) : (cache && cache.lastUpdated ? Date.parse(cache.lastUpdated) : NaN);
+    if (!isFinite(t)) return null;
+    return Math.max(0, Date.now() - t);
+  }
+  function formatAge(ms) {
+    if (ms == null || !isFinite(ms)) return 'unknown';
+    var s = Math.floor(ms/1000); if (s < 60) return s + 's';
+    var m = Math.floor(s/60); if (m < 60) return m + 'm';
+    var h = Math.floor(m/60); return h + 'h ' + (m%60) + 'm';
   }
 
   function getLastUpdated() {
@@ -639,6 +705,17 @@
     return global.fetch(url, options || {});
   }
 
+  function isApiFootballRequest(url, options) {
+    var p = (options && options.__providerType) || '';
+    if (p === 'api-football') return true;
+    try {
+      var u = String(url || '');
+      if (u.indexOf('api-football') >= 0 || u.indexOf('api-sports.io') >= 0) return true;
+    } catch (_) {}
+    var h = (options && options.headers) || {};
+    return !!(h['x-apisports-key'] || h['X-APISPORTS-KEY']);
+  }
+
   function fetchJson(url, options, timeoutMs) {
     var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var opts = Object.assign({}, options || {});
@@ -647,6 +724,21 @@
     console.log('[ValueEdge] fetch:', url);
 
     return new Promise(function (resolve, reject) {
+      var countAsApiFootball = isApiFootballRequest(url, options);
+      if (countAsApiFootball && !canMakeApiRequest()) {
+        return reject(budgetGuardError());
+      }
+      if (countAsApiFootball && getRefreshRequestCount() >= getRefreshRequestBudget()) {
+        var capErr = new Error('Refresh request cap reached (' + getRefreshRequestBudget() + ' max). Skipping extra API call.');
+        capErr.status = 'cap';
+        return reject(capErr);
+      }
+      if (countAsApiFootball) {
+        noteRefreshRequest(url, 'api-football');
+        incrementApiUsage(1); // count every API-Football request
+      } else {
+        noteRefreshRequest(url, (options && options.__providerType) || null);
+      }
       var done = false;
       var timer = setTimeout(function () {
         if (done) return;
@@ -740,8 +832,7 @@
     function fetchDay(day) {
       var url = base + '/fixtures?date=' + encodeURIComponent(day);
       calls += 1;
-      return fetchJson(url, { headers: headers }, 20000).then(function (json) {
-        incrementApiUsage(1);
+      return fetchJson(url, { headers: headers, __providerType: 'api-football' }, 20000).then(function (json) {
         var errors = json && json.errors;
         var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
         if (hasErrors) {
@@ -814,78 +905,9 @@
         };
       }
 
-      // Form/injuries/lineups for a small subset to protect the 100/day limit.
-      var sample = matches.slice(0, Math.min(options.detailLimit || 4, matches.length));
+      // Free-plan guard: NO per-match odds/prediction/detail bulk calls during refresh.
+      // (Fixtures only: today + tomorrow = max 2 requests.)
       var detailRequests = [];
-
-      sample.forEach(function (m) {
-        var fixtureId = String(m.id).replace('api-fb-', '');
-
-        // Injuries endpoint
-        calls += 1;
-        detailRequests.push(
-          fetchJson(base + '/fixtures/injuries?fixture=' + fixtureId, { headers: headers }, 7000)
-            .then(function (json) {
-              incrementApiUsage(1);
-              var injuries = (json && json.response) || [];
-              m.injuries = injuries.map(function (i) {
-                return {
-                  team: (i.team && i.team.name) || '',
-                  player: (i.player && i.player.name) || 'Unknown player',
-                  position: (i.player && i.player.position) || '',
-                  status: (i.player && i.player.reason) || (i.player && i.player.status) || 'Out'
-                };
-              });
-            }).catch(function () {})
-        );
-
-        // Lineups endpoint
-        calls += 1;
-        detailRequests.push(
-          fetchJson(base + '/fixtures/lineups?fixture=' + fixtureId, { headers: headers }, 7000)
-            .then(function (json) {
-              incrementApiUsage(1);
-              var lineups = (json && json.response) || [];
-              if (lineups.length) {
-                var home = lineups.find(function (l) { return l.team && normalizeTeam(l.team.name) === normalizeTeam(m.homeName); });
-                var away = lineups.find(function (l) { return l.team && normalizeTeam(l.team.name) === normalizeTeam(m.awayName); });
-                m.lineups = {
-                  home: { confirmed: !!(home && home.players && home.players.length), players: (home && home.players) || [] },
-                  away: { confirmed: !!(away && away.players && away.players.length), players: (away && away.players) || [] }
-                };
-              }
-            }).catch(function () {})
-        );
-
-        // Last-5 form for each team via team statistics endpoint (uses season stats as a form proxy).
-        [m.homeName, m.awayName].forEach(function (teamName) {
-          calls += 1;
-          detailRequests.push(
-            fetchJson(base + '/teams?search=' + encodeURIComponent(teamName), { headers: headers }, 7000)
-              .then(function (json) {
-                incrementApiUsage(1);
-                var team = (json && json.response && json.response[0]) || null;
-                if (!team) return;
-                var teamId = team.team.id;
-                return fetchJson(base + '/fixtures?team=' + teamId + '&last=5', { headers: headers }, 7000)
-                  .then(function (statsJson) {
-                    incrementApiUsage(1);
-                    var vargames = (statsJson && statsJson.response) || [];
-                    var form = vargames.slice(0, 5).map(function (g) {
-                      var isHome = g.teams && g.teams.home && normalizeTeam(g.teams.home.name) === normalizeTeam(teamName);
-                      var gf = g.goals && g.goals.home !== null && g.goals.home !== undefined ? g.goals.home : 0;
-                      var ga = g.goals && g.goals.away !== null && g.goals.away !== undefined ? g.goals.away : 0;
-                      if (!isHome) { var t = gf; gf = ga; ga = t; }
-                      return { gf: gf, ga: ga };
-                    });
-                    if (normalizeTeam(teamName) === normalizeTeam(m.homeName)) m.homeForm = form;
-                    else m.awayForm = form;
-                  }).catch(function () {});
-              }).catch(function () {})
-          );
-        });
-      });
-
       return Promise.all(detailRequests).then(function () {
         return {
           source: SOURCES.API_FOOTBALL,
@@ -1014,15 +1036,24 @@
     var cache = read(oddsCacheKey, null);
     var lastCallAt = parseInt(read(oddsLastCallKey, 0), 10) || 0;
 
-    if (!opts.force && lastCallAt && (now - lastCallAt) < ODDS_CACHE_TTL_MS) {
+    var oddsCacheAgeMs = lastCallAt ? Math.max(0, now - lastCallAt) : null;
+    var oddsFresh60 = !!(lastCallAt && oddsCacheAgeMs != null && oddsCacheAgeMs < ODDS_CACHE_TTL_MS);
+    var oddsFresh15 = !!(oddsFresh60 && oddsCacheAgeMs < MANUAL_REFRESH_MIN_BYPASS_MS);
+    if ((!opts.force || oddsFresh15 || opts.cacheOnly) && oddsFresh60) {
       if (cache && Array.isArray(cache.matches) && cache.matches.length) {
         return Promise.resolve(Object.assign({}, cache, {
           source: SOURCES.ODDS_API,
           fromCache: true,
+          requestsThisRefresh: 0,
+          cacheAgeMs: oddsCacheAgeMs,
+          note: (opts.force && oddsFresh15) ? ('Odds cache age ' + formatAge(oddsCacheAgeMs) + ' (<15 min) - 0 requests') : cache.note,
           remaining: cache.remaining !== undefined && cache.remaining !== null ? cache.remaining : getOddsCallsRemaining()
         }));
       }
-      return Promise.resolve(oddsOfflineResult('No recent live odds are cached; waiting for the next API request'));
+      return Promise.resolve(oddsOfflineResult('No recent live odds are cached; 0 requests made'));
+    }
+    if (opts.cacheOnly) {
+      return Promise.resolve(oddsOfflineResult('Odds from cache only (0 requests)'));
     }
 
     write(oddsLastCallKey, now);
@@ -1242,6 +1273,7 @@ function fetchLiveData(options) {
     var today = getTodayDate();
     var meta = getProviderSelectionMeta();
     var enabledProviders = meta.enabled;
+    startRefreshRequestCounter(opts.maxRequests || 3); // manual refresh max 3 requests total
 
     if (!enabledProviders.length) {
       var noProvMsg = meta.savedCount === 0 ? 'No saved API providers' : 'No enabled API providers with keys configured';
@@ -1256,6 +1288,7 @@ function fetchLiveData(options) {
         dateTo: today,
         savedCount: meta.savedCount,
         enabledCount: meta.enabledCount,
+        requestsThisRefresh: getRefreshRequestCount(),
         error: noProvMsg
       };
       offNo.provider = offNo.debug.provider;
@@ -1263,9 +1296,38 @@ function fetchLiveData(options) {
       return Promise.resolve(offNo);
     }
 
+    if (!canMakeApiRequest()) {
+      var budgetMsg = 'Daily API budget guard: ' + (getApiUsage().used || 0) + '/100 used (stopped at 90/day). Fetching stopped.';
+      var offB = offlineResult(budgetMsg);
+      var pSel = meta.selected || meta.all[0] || null;
+      offB.provider = pSel ? (pSel.label || pSel.type) : 'none';
+      offB.providerType = pSel ? pSel.type : null;
+      offB.debug = {
+        provider: offB.provider,
+        providerType: offB.providerType,
+        fixturesFetched: 0,
+        httpStatus: 'budget',
+        dateFrom: today,
+        dateTo: today,
+        savedCount: meta.savedCount,
+        enabledCount: meta.enabledCount,
+        requestsThisRefresh: 0,
+        budgetUsed: (getApiUsage().used || 0),
+        budgetLimit: DAILY_REQUEST_LIMIT,
+        budgetBlocked: true,
+        error: budgetMsg
+      };
+      offB.error = budgetMsg;
+      return Promise.resolve(offB);
+    }
+
     var cache = getFixturesCache();
-    if (!opts.force && isFixturesCacheFresh(cache, today) && Array.isArray(cache.matches) && cache.matches.length > 0) {
-      console.log('[ValueEdge] Using cached fixtures (60 min cache):', cache.lastUpdated);
+    var cacheAgeMs = getFixturesCacheAgeMs();
+    var cacheFresh60 = isFixturesCacheFresh(cache, today) && Array.isArray(cache.matches) && cache.matches.length > 0;
+    var cacheFresh15 = cacheFresh60 && cacheAgeMs != null && cacheAgeMs < MANUAL_REFRESH_MIN_BYPASS_MS;
+    var forceAllowed = !!opts.force && !cacheFresh15;
+    if ((!opts.force || (opts.force && cacheFresh15)) && cacheFresh60) {
+      console.log('[ValueEdge] Using cached fixtures (' + formatAge(cacheAgeMs) + ' old):', cache.lastUpdated);
       recordApiFootballHealth(true, { noMatchesToday: false, message: '' });
       var cachedProvider = (cache && (cache.provider || (cache.debug && cache.debug.provider))) || (meta.selected && (meta.selected.label || meta.selected.type)) || 'cache';
       var cachedProviderType = (cache && (cache.providerType || (cache.debug && cache.debug.providerType))) || (meta.selected && meta.selected.type) || null;
@@ -1274,9 +1336,12 @@ function fetchLiveData(options) {
         lastUpdated: cache.lastUpdated || now,
         matches: cache.matches,
         usage: getApiUsage(),
-        note: cache.note || 'Cached fixtures',
+        note: (opts.force && cacheFresh15)
+          ? ('Cache age ' + formatAge(cacheAgeMs) + ' (<15 min) - 0 requests')
+          : (cache.note || 'Cached fixtures'),
         noMatchesToday: false,
         cached: true,
+        cacheAgeMs: cacheAgeMs,
         rawCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
         mappedCount: Array.isArray(cache.matches) ? cache.matches.length : 0,
         error: null,
@@ -1291,10 +1356,14 @@ function fetchLiveData(options) {
           dateTo: (cache && cache.debug && cache.debug.dateTo) || today,
           savedCount: meta.savedCount,
           enabledCount: meta.enabledCount,
-          cached: true
+          cached: true,
+          cacheAge: formatAge(cacheAgeMs),
+          requestsThisRefresh: 0
         })
       });
     }
+    // forceAllowed means manual bypass is allowed (cache older than 15 min or no cache)
+    opts.force = forceAllowed;
 
     return fetchProviderFixturesChain(opts).then(function (result) {
       var apiFootballData = result && result.data;
@@ -1314,7 +1383,7 @@ function fetchLiveData(options) {
         error: null,
         provider: activeProvider ? (activeProvider.label || activeProvider.type) : null,
         providerType: activeProvider ? activeProvider.type : null,
-        debug: (apiFootballData && apiFootballData.debug) || (result && result.debug) || null
+        debug: Object.assign({}, (apiFootballData && apiFootballData.debug) || (result && result.debug) || {}, { requestsThisRefresh: getRefreshRequestCount(), budgetUsed: (getApiUsage().used||0), budgetLimit: DAILY_REQUEST_LIMIT })
       };
 
       // Never cache empty or error results. Only cache when fixtures length > 0.
@@ -1363,6 +1432,9 @@ function fetchLiveData(options) {
       if (!off.debug.provider || off.debug.provider === 'none') { off.debug.provider = fallbackProvider; off.debug.providerType = fallbackType; }
       off.debug.savedCount = metaNow.savedCount;
       off.debug.enabledCount = metaNow.enabledCount;
+      off.debug.requestsThisRefresh = getRefreshRequestCount();
+      off.debug.budgetUsed = (getApiUsage().used || 0);
+      off.debug.budgetLimit = DAILY_REQUEST_LIMIT;
       off.debug.error = off.debug.error || msg;
       off.provider = off.debug.provider || null;
       off.providerType = off.debug.providerType || null;
@@ -1377,6 +1449,12 @@ function fetchLiveData(options) {
     fetchLiveOdds: fetchLiveOdds,
     getOddsCallsRemaining: getOddsCallsRemaining,
     getLastUpdated: getLastUpdated,
+    getApiUsage: getApiUsage,
+    getRefreshRequestCount: getRefreshRequestCount,
+    getFixturesCacheAgeMs: getFixturesCacheAgeMs,
+    canMakeApiRequest: canMakeApiRequest,
+    startRefreshRequestCounter: startRefreshRequestCounter,
+    noteDirectApiFootballRequest: noteDirectApiFootballRequest,
     getApiKey: getApiKey,
     getApiKeyError: getApiKeyError,
     validateApiKey: validateApiKey,

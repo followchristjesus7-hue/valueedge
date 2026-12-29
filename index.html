@@ -2207,12 +2207,10 @@
         <div class="refresh-field">
           <label class="refresh-field-label" for="refreshIntervalInput">Auto-refresh every:</label>
           <div class="refresh-input-wrap">
-            <input id="refreshIntervalInput" class="refresh-input" type="number" min="1" max="120" step="1" value="60" inputmode="numeric">
+            <input id="refreshIntervalInput" class="refresh-input" type="number" min="15" max="120" step="1" value="60" inputmode="numeric">
             <span class="refresh-unit">minutes (1–120)</span>
           </div>
           <div class="preset-row" aria-label="Quick refresh presets">
-            <button class="preset-btn" type="button" data-minutes="1">1 min</button>
-            <button class="preset-btn" type="button" data-minutes="5">5 min</button>
             <button class="preset-btn" type="button" data-minutes="15">15 min</button>
             <button class="preset-btn" type="button" data-minutes="30">30 min</button>
             <button class="preset-btn" type="button" data-minutes="60">60 min</button>
@@ -2412,7 +2410,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="logos.js?v=3014"></script>
-  <script src="live-data.js?v=3014"></script>
+  <script src="live-data.js?v=3019"></script>
   <script src="teams.js?v=3014"></script>
   <script src="smart-picks.js?v=3014"></script>
   <script>
@@ -3488,9 +3486,16 @@
     }
 
     async function fetchJsonDirect(url, headers={}, timeoutMs=20000) {
+      const mod = getLiveModule();
+      const usage = mod?.getApiUsage?.() || { used: getApiBudget().used || 0 };
+      if ((Number(usage.used) || 0) >= 90) {
+        throw new Error('Daily API budget guard: ' + (usage.used || 0) + '/100 used (stopped at 90/day). Fetching stopped.');
+      }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const t = setTimeout(()=>{ try{ctrl?.abort();}catch(_){} }, timeoutMs);
       try {
+        mod?.noteDirectApiFootballRequest?.(url);
+        window.__directRequestsThisRefresh = (Number(window.__directRequestsThisRefresh)||0) + 1;
         const res = await fetch(url, { headers, signal: ctrl?.signal });
         const json = await res.json().catch(()=> ({}));
         incrementApiBudget(1);
@@ -4383,8 +4388,14 @@
       const http = dbg.httpStatus ?? (liveData?.error ? 'error' : (liveData ? 200 : 'none'));
       const savedCount = (dbg.savedCount != null ? dbg.savedCount : ((getLiveModule()?.getProviders?.() || []).length));
       const enabledCount = (dbg.enabledCount != null ? dbg.enabledCount : ((getLiveModule()?.getProviders?.() || []).filter(p => p && p.enabled && p.key).length));
-      // v3019: DEBUG line must start with this exact field order/prefix.
-      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
+      const usage = getLiveModule()?.getApiUsage?.() || {};
+      const budgetUsed = (dbg.budgetUsed != null ? dbg.budgetUsed : (usage.used ?? '--'));
+      const budgetLimit = (dbg.budgetLimit != null ? dbg.budgetLimit : (usage.limit ?? 100));
+      const requestsThisRefresh = (extra.requestsThisRefresh != null ? extra.requestsThisRefresh : (dbg.requestsThisRefresh != null ? dbg.requestsThisRefresh : 0));
+      const budgetWarn = (Number(budgetUsed) >= 90) ? ' budget=WARNING_STOP_90/day' : '';
+      const cacheAge = dbg.cacheAge ? (' cacheAge=' + dbg.cacheAge) : '';
+      // v3019+: DEBUG line must start with this exact field order/prefix.
+      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' requestsThisRefresh=' + requestsThisRefresh + ' budgetUsed=' + budgetUsed + '/' + budgetLimit + budgetWarn + cacheAge + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
     }
 
     function updateLiveDataMetaUI() {
@@ -4454,18 +4465,28 @@
         const merged = (getApiFootballStatus() === 'LIVE') ? applyLiveDataToMatches(liveData) : 0;
         window.__lastMergedCount = merged;
         // Never cache if merged=0.
-        if (merged === 0) {
+        if (merged === 0 && !liveData?.cached) {
           try { localStorage.removeItem('valueedge_fixtures_cache_v1'); } catch (_) {}
         }
         if (getApiFootballStatus() === 'LIVE') {
-          await loadLiveOdds({ force: !!options.force, sport: options.sport || currentSport });
+          // Odds cache 60 min; manual refresh only fetches odds if fixtures cache was bypassed (>15 min old).
+          // When fixtures served from cache on manual refresh, odds also come from cache only (0 requests).
+          const useOddsCacheOnly = !!liveData?.cached;
+          const allowOddsFetch = !useOddsCacheOnly && !!options.force;
+          await loadLiveOdds({ force: allowOddsFetch, cacheOnly: useOddsCacheOnly, sport: options.sport || currentSport });
         } else {
           liveOdds = { source: 'OFFLINE', offline: true, matches: [], remaining: mod.getOddsCallsRemaining?.() ?? null };
         }
         syncSettingsUI();
         updateHeaderStatusPill();
         updateLiveDataMetaUI();
-        updateDebugStatusUI({ raw: liveData?.rawCount ?? 0, mapped: liveData?.mappedCount ?? 0, merged, error: liveData?.error || (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : 'none') });
+        updateDebugStatusUI({ raw: liveData?.rawCount ?? 0, mapped: liveData?.mappedCount ?? 0, merged, requestsThisRefresh: liveData?.debug?.requestsThisRefresh ?? 0, error: liveData?.error || (liveData?.source === 'OFFLINE' ? (liveData?.note || 'offline') : 'none') });
+        if (liveData?.debug?.budgetBlocked) {
+          setRefreshStatus('Budget guard: ' + (liveData.debug.budgetUsed || 0) + '/100 used (stopped at 90/day). Fetching stopped.', 'warn');
+          showToast('API budget guard: stopped at 90/day');
+        } else if (liveData?.cached && options.force && liveData?.note) {
+          setRefreshStatus('Using cache (' + String(liveData.debug?.cacheAge || '') + ' old). 0 requests.', 'ok');
+        }
         renderMatches();
         window.buildSmartPicks?.();
         window.updateBanner?.(window.smartPicksResults);
@@ -4505,11 +4526,19 @@
       }
     }
 
+    // Route manual/auto refresh through loadLiveData so app state, matches, and DEBUG update.
+    async function refreshLiveData(opts = {}) {
+      const mergedOpts = Object.assign({ force: !!opts.force }, opts);
+      const res = await loadLiveData(mergedOpts);
+      return liveData || res;
+    }
+
     function getRefreshMinutes() {
       const mod = getLiveModule();
       const raw = mod?.getRefreshInterval ? mod.getRefreshInterval() : parseInt(refreshIntervalInput?.value, 10);
       const mins = parseInt(raw, 10);
-      return Number.isFinite(mins) && mins >= 1 && mins <= 120 ? mins : 5;
+      if (!Number.isFinite(mins) || mins < 15 || mins > 120) return Math.max(15, Number.isFinite(mins) ? Math.min(120, mins) : 15);
+      return mins;
     }
 
     function formatCountdown(ms) {
@@ -4543,9 +4572,17 @@
 
     async function runAutomaticRefreshCycle() {
       if (scheduledRefreshInFlight || refreshNowInFlight) return;
+      // No auto polling/live refresh unless LIVE is on (and interval >= 15 min enforced in timer).
+      if (getLiveStatus() !== 'LIVE') return;
+      const mod = getLiveModule();
+      const used = Number(mod?.getApiUsage?.()?.used ?? 0);
+      if (used >= 90) {
+        setRefreshStatus('Budget guard: ' + used + '/100 used (stopped at 90/day). Auto refresh paused.', 'warn');
+        return;
+      }
       scheduledRefreshInFlight = true;
       try {
-        // Auto load/auto refresh uses cache when fresh; manual Refresh bypasses cache via force:true.
+        // Auto load/auto refresh uses cache when fresh; manual Refresh bypasses cache only when >15 min old.
         await refreshLiveData({ silent: true, force: false });
         updateCacheStatusUI();
       } finally {
@@ -4557,8 +4594,8 @@
       if (autoRefreshTimer) { clearTimeout(autoRefreshTimer); autoRefreshTimer = null; }
       if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
       const mod = getLiveModule();
-      const enabled = !!(mod?.getAutoRefresh?.());
-      const mins = Math.max(1, getRefreshMinutes()); // never faster than 60s
+      const enabled = !!(mod?.getAutoRefresh?.()) && getLiveStatus() === 'LIVE';
+      const mins = Math.max(15, getRefreshMinutes()); // never faster than 15 min
       if (!enabled) {
         nextRefreshAt = null;
         updateCountdownUI();
@@ -4570,13 +4607,13 @@
 
       const scheduleNext = () => {
         if (autoRefreshTimer) { clearTimeout(autoRefreshTimer); autoRefreshTimer = null; }
-        if (!(getLiveModule()?.getAutoRefresh?.())) return;
+        if (!(getLiveModule()?.getAutoRefresh?.()) || getLiveStatus() !== 'LIVE') return;
         autoRefreshTimer = setTimeout(async () => {
-          nextRefreshAt = Date.now() + (Math.max(1, getRefreshMinutes()) * 60 * 1000);
+          nextRefreshAt = Date.now() + (Math.max(15, getRefreshMinutes()) * 60 * 1000);
           updateCountdownUI();
           await runAutomaticRefreshCycle();
           scheduleNext();
-        }, Math.max(1, getRefreshMinutes()) * 60 * 1000);
+        }, Math.max(15, getRefreshMinutes()) * 60 * 1000);
       };
       scheduleNext();
 
@@ -4591,7 +4628,7 @@
         return;
       }
       let mins = parseInt(value, 10);
-      if (!Number.isFinite(mins) || mins < 1 || mins > 120) mins = 5;
+      if (!Number.isFinite(mins) || mins < 15 || mins > 120) mins = 15;
       mod.setRefreshInterval(mins);
       if (refreshIntervalInput) refreshIntervalInput.value = String(mins);
       syncSettingsUI();
@@ -5932,6 +5969,7 @@
       }, 250);
     });
 
+    function optionsForceBlockedMessage(ld) { return !!(ld && ld.cached && Number(ld.debug?.requestsThisRefresh ?? 0) === 0); }
     async function runRefreshNow() {
       if (!refreshNowBtn || refreshNowInFlight) return;
       // Debounce double taps.
@@ -5950,9 +5988,17 @@
         setRefreshStatus('Refreshing...', 'busy');
         await refreshLiveData({ silent: true, force: true, sport: currentSport });
         updateCacheStatusUI();
-        if (getLiveStatus() === 'LIVE') {
+        const reqsNow = liveData?.debug?.requestsThisRefresh ?? 0;
+        const usedNow = getLiveModule()?.getApiUsage?.()?.used ?? 0;
+        if (Number(usedNow) >= 90) {
+          setRefreshStatus('Budget guard: ' + usedNow + '/100 used (stopped at 90/day). Fetching stopped.', 'warn');
+          showToast('Stopped at 90/day API budget guard');
+        } else if (liveData?.cached && (optionsForceBlockedMessage(liveData) || reqsNow === 0)) {
+          setRefreshStatus('Cache age ' + String(liveData.debug?.cacheAge || '') + ' (<15 min) · 0 requests', 'ok');
+          showToast('Using cached fixtures (' + String(liveData.debug?.cacheAge || '') + ') · 0 requests');
+        } else if (getLiveStatus() === 'LIVE') {
           const updatedAt = formatClockTime(new Date());
-          setRefreshStatus('Last updated: ' + updatedAt, 'ok');
+          setRefreshStatus('Last updated: ' + updatedAt + ' · requestsThisRefresh=' + reqsNow, 'ok');
           showToast('Updated: Just now · ' + updatedAt);
         } else {
           const err = getLiveModule()?.getApiKeyError?.();
@@ -6123,7 +6169,7 @@
           </div>
           <div class="provider-actions" style="margin-top:10px;">
             <button type="button" class="btn-secondary" data-saction="edit">Edit</button>
-            <button type="button" class="btn-secondary" data-saction="test">Test</button>
+            <button type="button" class="btn-secondary" data-saction="test" title="Uses 1 API request toward your 100/day budget">Test (1 req)</button>
             <button type="button" class="btn-secondary" data-saction="toggle">${p.enabled !== false ? 'Disable' : 'Enable'}</button>
             <button type="button" class="btn-secondary" data-saction="delete" style="border-color:rgba(255,107,107,0.35);color:#ffb0b0;">Delete</button>
           </div>
@@ -6318,8 +6364,12 @@
 
       if (action === 'test') {
         if (!mod?.testProvider) { showToast('Live-data module not loaded'); return; }
+        const usageBeforeTest = (mod.getApiUsage?.() || { used: '?' }).used;
+        if (!confirm('Test sends 1 API request (counts toward the 100/day free plan). Daily usage so far: ' + usageBeforeTest + '/100. Continue?')) {
+          return;
+        }
         btn.disabled = true; btn.textContent = 'Testing...';
-        setApiStatus(`Testing ${provider.label || provider.type}...`, 'busy');
+        setApiStatus(`Testing ${provider.label || provider.type} (uses 1 API request)...`, 'busy');
         try {
           const result = await mod.testProvider(provider);
           mod?.updateProvider?.(id, {
@@ -6334,7 +6384,8 @@
           const msg = result.message || result.status;
           const prefix = result.status === 'working' ? '✅ ' : (result.status === 'limit_reached' ? '⚠️ ' : '❌ ');
           const kind = result.status === 'working' ? 'ok' : (result.status === 'limit_reached' ? 'warn' : 'err');
-          setApiStatus(prefix + (provider.label || 'Provider') + ': ' + msg, kind);
+          updateDebugStatusUI({ requestsThisRefresh: result.requestsThisRefresh ?? 1, error: result.status === 'working' ? 'none' : (msg || 'test_failed') });
+          setApiStatus(prefix + (provider.label || 'Provider') + ': ' + msg + ' (Test used ' + (result.requestsThisRefresh ?? 1) + ' request)', kind);
           showToast(msg);
         } catch (err) {
           mod?.updateProvider?.(id, { status: 'failed', statusMessage: (err?.message || String(err)), lastTestedAt: new Date().toISOString() });
@@ -6380,8 +6431,14 @@
       try {
         await refreshLiveData({ showFeedback: true, force: true, sport: currentSport });
         const when = liveData?.lastUpdated ? formatClockTime(new Date(liveData.lastUpdated)) : formatClockTime(new Date());
-        if (getLiveStatus() === 'LIVE') {
-          setRefreshStatus('Last updated: ' + when, 'ok');
+        const reqsNow = liveData?.debug?.requestsThisRefresh ?? 0;
+        const usedNow = getLiveModule()?.getApiUsage?.()?.used ?? 0;
+        if (Number(usedNow) >= 90) {
+          setRefreshStatus('Budget guard: ' + usedNow + '/100 used (stopped at 90/day). Fetching stopped.', 'warn');
+        } else if (liveData?.cached && reqsNow === 0) {
+          setRefreshStatus('Cache age ' + String(liveData.debug?.cacheAge || '') + ' (<15 min) · 0 requests', 'ok');
+        } else if (getLiveStatus() === 'LIVE') {
+          setRefreshStatus('Last updated: ' + when + ' · requestsThisRefresh=' + reqsNow, 'ok');
         } else {
           const err = getLiveModule()?.getApiKeyError?.();
           setRefreshStatus(err ? ('❌ ' + err) : 'Last updated: ' + when + ' (OFFLINE)', err ? 'err' : '');
