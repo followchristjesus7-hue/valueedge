@@ -22,6 +22,9 @@
   var API_KEY_STORAGE = 'apiFootballKey';
   var LEGACY_API_KEY_STORAGE = 'valueedge_api_football_key_v1';
   var ODDS_CACHE_TTL_MS = 60 * 60 * 1000;
+  var BULK_ODDS_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // v3020: cache bulk 1X2 odds for 6 hours
+  var BULK_ODDS_MAX_PAGES = 3;
+  var DEFAULT_BOOKMAKER_ID = 8;
   var ODDS_API_SPORTS = [
     { key: 'soccer_epl', sport: 'soccer' },
     { key: 'cricket_ipl', sport: 'cricket' },
@@ -39,7 +42,9 @@
     oddsCache: 'valueedge_odds_api_cache_v1',
     oddsLastCallAt: 'valueedge_odds_api_last_call_v1',
     oddsRemaining: 'valueedge_odds_api_remaining_v1',
-    usage: 'valueedge_api_usage_v1'
+    usage: 'valueedge_api_usage_v1',
+    bulkOddsCache: 'valueedge_api_football_bulk_odds_v1',
+    bookmakerId: 'valueedge_bulk_odds_bookmaker_v1'
   };
   var DAILY_REQUEST_LIMIT = 100;
   var DAILY_REQUEST_STOP_AT = 90;
@@ -796,6 +801,7 @@
       homeScore: goals.home !== null && goals.home !== undefined ? goals.home : (score.fulltime && score.fulltime.home),
       awayScore: goals.away !== null && goals.away !== undefined ? goals.away : (score.fulltime && score.fulltime.away),
       status: isLive ? 'LIVE' : (isFinished ? 'FINISHED' : 'UPCOMING'),
+      statusShort: String(status || 'NS').toUpperCase(),
       minute: (fixture.status && fixture.status.elapsed) || null,
       leagueName: (leagueMeta && leagueMeta.name) || (fixture.league && fixture.league.name) || 'League',
       leagueId: (leagueMeta && ('api-fb-' + leagueMeta.id)) || 'api-fb-league',
@@ -1097,6 +1103,198 @@
       }
       try { global.localStorage && global.localStorage.removeItem(oddsCacheKey); } catch (_) {}
       return oddsOfflineResult(error && error.message ? error.message : 'The Odds API request failed');
+    });
+  }
+
+  // ---------------- v3020 bulk 1X2 odds (cached 6h, max 3 pages) ----------------
+  function getBulkOddsBookmaker() {
+    var saved = Number(read(STORAGE.bookmakerId, null));
+    if (isFinite(saved) && saved > 0) return Math.floor(saved);
+    return DEFAULT_BOOKMAKER_ID;
+  }
+
+  function setBulkOddsBookmaker(id) {
+    var v = Number(id);
+    if (!isFinite(v) || v <= 0) v = DEFAULT_BOOKMAKER_ID;
+    v = Math.floor(v);
+    if (getBulkOddsBookmaker() !== v) {
+      try { global.localStorage && global.localStorage.removeItem(STORAGE.bulkOddsCache); } catch (_) {}
+    }
+    write(STORAGE.bookmakerId, v);
+    return v;
+  }
+
+  function getTodayBulkOddsCache() {
+    var cache = read(STORAGE.bulkOddsCache, null);
+    if (!cache || !cache.byFixtureId || typeof cache.byFixtureId !== 'object') return null;
+    return cache;
+  }
+
+  function getTodayBulkOddsCacheAgeMs() {
+    var cache = getTodayBulkOddsCache();
+    var t = cache && cache.fetchedAt ? Date.parse(cache.fetchedAt) : NaN;
+    if (!isFinite(t)) return null;
+    return Math.max(0, Date.now() - t);
+  }
+
+  function normalizeBulkOddsEntry(entry, bookmakerId) {
+    var fixtureId = String((entry && entry.fixture && entry.fixture.id) != null ? entry.fixture.id : '');
+    var out = { fixtureId: fixtureId, raw: entry || null };
+    if (!fixtureId) return out;
+    var bookmakers = Array.isArray(entry && entry.bookmakers) ? entry.bookmakers : [];
+    // Prefer requested bookmaker; otherwise the first bookmaker that carries a 1X2 bet.
+    var bm = bookmakers.find(function (b) {
+      return Number(b && b.id) === Number(bookmakerId) && (b.bets || []).some(function (bet) { return /match winner|1x2|full time result|match result/i.test(String(bet.name || '')); });
+    }) || null;
+    if (!bm) {
+      bm = bookmakers.find(function (b) {
+        return (b.bets || []).some(function (bet) { return /match winner|1x2|full time result|match result/i.test(String(bet.name || '')); });
+      }) || bookmakers[0] || null;
+    }
+    if (!bm) return out;
+    var bets = Array.isArray(bm.bets) ? bm.bets : [];
+    var bet = bets.find(function (b) {
+      return /match winner|1x2|full time result|match result/i.test(String(b.name || ''));
+    }) || bets.find(function (b) {
+      var vals = (b.values || []).map(function (v) { return String(v.value || '').toLowerCase(); });
+      return vals.length >= 3 && vals.some(function (v) { return /^home|^1$|^draw|^x$/i.test(v); });
+    }) || null;
+    if (!bet) return out;
+    var homeTeam = String((entry.teams && entry.teams.home && entry.teams.home.name) || '').toLowerCase().trim();
+    var awayTeam = String((entry.teams && entry.teams.away && entry.teams.away.name) || '').toLowerCase().trim();
+    var values = Array.isArray(bet.values) ? bet.values : [];
+    function findOdd(re, extra) {
+      var found = values.find(function (v) {
+        var label = String(v.value || v.name || '').toLowerCase().trim();
+        return re.test(label) || (extra && extra === label);
+      });
+      var odd = found ? Number(found.odd) : NaN;
+      return isFinite(odd) && odd > 1 ? odd : null;
+    }
+    var homeOdd = findOdd(/^home$|^1$|^h$/i, homeTeam);
+    var drawOdd = findOdd(/^draw$|^x$|^d$/i, 'draw');
+    var awayOdd = findOdd(/^away$|^2$|^a$/i, awayTeam);
+    if (homeOdd == null || drawOdd == null || awayOdd == null) return out;
+    var margin = (1 / homeOdd) + (1 / drawOdd) + (1 / awayOdd) - 1;
+    var favIsHome = homeOdd <= awayOdd;
+    out.homeOdd = homeOdd;
+    out.drawOdd = drawOdd;
+    out.awayOdd = awayOdd;
+    out.margin = Math.max(0, margin);
+    out.favouriteOdd = favIsHome ? homeOdd : awayOdd;
+    out.favouriteSide = favIsHome ? 'home' : 'away';
+    out.bookmakerId = bm.id != null ? bm.id : bookmakerId;
+    out.bookmakerName = bm.name || '';
+    return out;
+  }
+
+  function bulkOddsResult(cache, info) {
+    var entries = Object.keys(cache.byFixtureId || {}).map(function (k) { return cache.byFixtureId[k]; });
+    var oddsFixtures = entries.filter(function (e) { return e && isFinite(e.homeOdd) && isFinite(e.drawOdd) && isFinite(e.awayOdd); }).length;
+    var ageMs = info.ageMs != null ? info.ageMs : 0;
+    return {
+      source: SOURCES.API_FOOTBALL,
+      cached: !!info.cached,
+      date: cache.date,
+      bookmaker: cache.bookmaker,
+      fetchedAt: cache.fetchedAt || null,
+      pagesFetched: Number(cache.pagesFetched) || 0,
+      maxPages: Number(cache.maxPages) || BULK_ODDS_MAX_PAGES,
+      hasMorePages: !!cache.hasMorePages,
+      byFixtureId: cache.byFixtureId,
+      fixtureCount: entries.length,
+      oddsFixtures: oddsFixtures,
+      requestsThisAction: Number(info.requestsThisAction) || 0,
+      cacheAgeMs: ageMs,
+      cacheAge: formatAge(ageMs),
+      cacheAgeMin: ageMs == null ? null : Math.floor(ageMs / 60000),
+      provider: info.provider || (cache.provider || 'API-Football'),
+      providerType: info.providerType || 'api-football',
+      usage: getApiUsage(),
+      error: null
+    };
+  }
+
+  // GET /odds?date=TODAY&bookmaker=8 (+ page), max 3 pages, cached 6h.
+  // Every page counts as 1 API-Football request against the 100/day free-plan guard.
+  function fetchTodayBulkOdds(options) {
+    options = options || {};
+    var meta = getProviderSelectionMeta();
+    var apiProviders = meta.enabled.filter(function (p) { return p && p.type === 'api-football' && p.key; });
+    var provider = options.provider || apiProviders[0] || null;
+    if (!provider || provider.type !== 'api-football' || !provider.key) {
+      return Promise.reject(new Error('No enabled API-Football provider with key configured for bulk odds'));
+    }
+    provider = normalizeProvider(provider, 0);
+    var key = provider.key;
+    var base = normalizeBaseUrl(provider.baseUrl || providerDefaultBaseUrl('api-football') || 'https://v3.football.api-sports.io');
+    var date = options.date || getTodayDate();
+    var bookmaker = Number(options.bookmaker || getBulkOddsBookmaker() || DEFAULT_BOOKMAKER_ID);
+    var maxPages = Math.min(BULK_ODDS_MAX_PAGES, Math.max(1, Number(options.maxPages) || BULK_ODDS_MAX_PAGES));
+    var headers = { 'x-apisports-key': key };
+
+    var cache = getTodayBulkOddsCache();
+    var ageMs = getTodayBulkOddsCacheAgeMs();
+    var cacheFresh = !!(cache && cache.date === date && ageMs != null && ageMs <= BULK_ODDS_CACHE_TTL_MS && cache.byFixtureId && Object.keys(cache.byFixtureId).length);
+    if (cacheFresh && !options.force) {
+      console.log('[ValueEdge] Using cached bulk odds (' + formatAge(ageMs) + ' old)');
+      return Promise.resolve(bulkOddsResult(cache, { cached: true, ageMs: ageMs, requestsThisAction: 0, provider: provider.label, providerType: provider.type }));
+    }
+    if (!canMakeApiRequest()) return Promise.reject(budgetGuardError());
+
+    startRefreshRequestCounter(maxPages);
+    var byFixtureId = Object.create(null);
+    var pagesFetched = 0;
+    var hasMorePages = false;
+
+    function fetchPage(page) {
+      var url = base + '/odds?date=' + encodeURIComponent(date) + '&bookmaker=' + encodeURIComponent(bookmaker) + '&page=' + page;
+      return fetchJson(url, { headers: headers, __providerType: 'api-football' }, 20000).then(function (json) {
+        var errors = json && json.errors;
+        var hasErrors = !!(errors && (Array.isArray(errors) ? errors.length : (typeof errors === 'object' ? Object.keys(errors).length : String(errors).trim())));
+        if (hasErrors) {
+          var msg = typeof errors === 'string' ? errors : (Array.isArray(errors) ? String(errors[0] || 'API error') : String(Object.values(errors)[0] || 'API error'));
+          throw new Error(msg || 'Bulk odds fetch failed');
+        }
+        var list = Array.isArray(json && json.response) ? json.response : [];
+        list.forEach(function (entry) {
+          var norm = normalizeBulkOddsEntry(entry, bookmaker);
+          if (norm.fixtureId) byFixtureId[norm.fixtureId] = norm;
+        });
+        pagesFetched = page;
+        var paging = json && json.paging;
+        hasMorePages = !!(paging && Number(paging.current) < Number(paging.total) && list.length > 0);
+        return list;
+      });
+    }
+
+    return fetchPage(1).then(function () {
+      function nextPage(page) {
+        if (!hasMorePages || page > maxPages) return Promise.resolve();
+        return fetchPage(page).then(function () {
+          return nextPage(page + 1);
+        }).catch(function (e) {
+          console.warn('[ValueEdge] Bulk odds page ' + page + ' failed, keeping ' + pagesFetched + ' page(s):', e && e.message);
+          hasMorePages = false;
+        });
+      }
+      return nextPage(2);
+    }).then(function () {
+      var payload = {
+        date: date,
+        bookmaker: bookmaker,
+        fetchedAt: new Date().toISOString(),
+        pagesFetched: pagesFetched,
+        maxPages: maxPages,
+        hasMorePages: hasMorePages && pagesFetched >= maxPages,
+        byFixtureId: byFixtureId,
+        provider: provider.label || provider.type,
+        providerType: provider.type
+      };
+      var result = bulkOddsResult(payload, { cached: false, ageMs: 0, requestsThisAction: getRefreshRequestCount(), provider: provider.label, providerType: provider.type });
+      // Never cache empty or error results.
+      if (result.oddsFixtures > 0) write(STORAGE.bulkOddsCache, payload);
+      return result;
     });
   }
 
@@ -1447,6 +1645,12 @@ function fetchLiveData(options) {
     SOURCES: SOURCES,
     fetchLiveData: fetchLiveData,
     fetchLiveOdds: fetchLiveOdds,
+    fetchTodayBulkOdds: fetchTodayBulkOdds,
+    getTodayBulkOddsCache: getTodayBulkOddsCache,
+    getTodayBulkOddsCacheAgeMs: getTodayBulkOddsCacheAgeMs,
+    getBulkOddsBookmaker: getBulkOddsBookmaker,
+    setBulkOddsBookmaker: setBulkOddsBookmaker,
+    formatAge: formatAge,
     getOddsCallsRemaining: getOddsCallsRemaining,
     getLastUpdated: getLastUpdated,
     getApiUsage: getApiUsage,

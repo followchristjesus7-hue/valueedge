@@ -356,6 +356,14 @@
     .smart-pick-reason { margin-top:10px; color:var(--text-muted); font-size:11px; line-height:1.55; }
     .smart-pick-form { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:9px; padding-top:9px; border-top:1px solid rgba(255,255,255,.06); color:var(--text-muted); font-size:10px; line-height:1.5; }
     .smart-pick-empty { padding:24px 16px; border:1px dashed var(--border-light); border-radius:14px; color:var(--text-muted); text-align:center; font-size:13px; line-height:1.6; }
+    .smart-picks-tools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; padding:10px; border:1px solid var(--border-light); border-radius:12px; background:var(--surface); }
+    .smart-picks-tools .btn-secondary { pointer-events:auto; }
+    .smart-pick-model-note { display:inline-block; margin-left:6px; padding:3px 8px; border-radius:999px; font-size:10px; font-weight:700; color:#f5dea0; border:1px solid rgba(242,193,78,0.24); background:rgba(242,193,78,0.09); }
+    .smart-pick-stat-value.muted { color:var(--text-muted); }
+    .odds-1x2 { display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:10px; color:#9fd6ff; background:rgba(90,167,255,0.08); border:1px solid rgba(90,167,255,0.16); padding:3px 8px; border-radius:999px; }
+    .odds-1x2 strong { color:var(--text); font-weight:750; }
+    .slip-toggle-btn:disabled { opacity:0.45; cursor:not-allowed; }
+    .status-pill.finished { color:#9aa6b1; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); }
 
     .tab .tab-icon {
       font-size: 15px;
@@ -1979,10 +1987,18 @@
       <section id="smart-picks-section" class="smart-picks-section" hidden aria-live="polite" aria-labelledby="smartPicksHeading">
         <div class="smart-picks-heading">
           <div>
-            <h1 class="smart-picks-title" id="smartPicksHeading">Smart Picks</h1>
-            <p class="smart-picks-subtitle">Top value picks across all sports, sorted by value.</p>
+            <h1 class="smart-picks-title" id="smartPicksHeading">Smart Picks <span class="smart-pick-model-note" id="smartPicksModeLabel">Odds-ranked, no form model</span></h1>
+            <p class="smart-picks-subtitle" id="smartPicksSubtitle">Upcoming fixtures (NS/TBD) ranked by lowest favourite 1X2 odds and tightest market margin. No form model until verified team form exists.</p>
           </div>
         </div>
+        <div class="smart-picks-tools">
+          <button type="button" class="btn-secondary primary" id="fetchTodayOddsBtn">Fetch Today's Odds (1 request)</button>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--text-muted);">Bookmaker ID
+            <input id="smartOddsBookmaker" type="number" min="1" step="1" value="8" inputmode="numeric" style="background:#10161b;border:1px solid var(--border-light);color:var(--text);padding:7px 8px;border-radius:8px;max-width:74px;">
+          </label>
+          <span class="tiny-note" id="todayOddsStatus" style="margin:0;">Bulk 1X2 odds: not cached yet</span>
+        </div>
+        <div class="tiny-note" id="smartPicksDebug" style="margin:0 0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG oddsFixtures=0 oddsPages=0 oddsCacheAge=none requestsThisAction=0</div>
         <div class="smart-picks-list" id="smart-picks-list"></div>
       </section>
 
@@ -2133,7 +2149,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3019</span></div>
+        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3020</span></div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
         <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API provider to see live picks.</div>
       </footer>
@@ -2315,7 +2331,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3019</span></div>
+        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3020</span></div>
         <div>For informational use only. 18+ Bet responsibly.</div>
       </footer>
     </div>
@@ -2365,9 +2381,9 @@
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px;">
         <button type="button" class="slip-btn primary" id="fetchSlipOddsBtn">Fetch Odds</button>
-        <span class="tiny-note" id="slipOddsStatus" style="margin:0;">Odds: not fetched</span>
+        <span class="tiny-note" id="slipOddsStatus" style="margin:0;">Fallback: uses 1 request per match</span>
       </div>
-      <div class="tiny-note" id="slipOddsDebug" style="margin:0 0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG oddsFetched=0 oddsError=none</div>
+      <div class="tiny-note" id="slipOddsDebug" style="margin:0 0 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#93a4b8;">DEBUG oddsFetched=0 oddsError=none requestsThisAction=0</div>
       <div class="slip-list" id="slipList"></div>
       <div class="slip-summary" style="align-items:flex-start;">
         <div style="display:flex;flex-direction:column;gap:8px;min-width:240px;flex:1;">
@@ -2410,9 +2426,9 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="logos.js?v=3014"></script>
-  <script src="live-data.js?v=3019"></script>
+  <script src="live-data.js?v=3020"></script>
   <script src="teams.js?v=3014"></script>
-  <script src="smart-picks.js?v=3014"></script>
+  <script src="smart-picks.js?v=3020"></script>
   <script>
     // -----------------------------
     // Data (leagues.js embedded)
@@ -2557,6 +2573,8 @@
     let followedLeagues = loadFollowedLeagues();
     let liveData = null;
     let liveOdds = null;
+    // v3020: cached bulk 1X2 odds state for Smart Picks / match cards (no per-match calls).
+    let bulkOddsState = { pagesFetched: 0, requestsThisAction: 0, oddsFixtures: 0, cacheAgeMin: null, byFixtureId: {}, cached: false };
     let autoRefreshTimer = null;
     let countdownTimer = null;
     let nextRefreshAt = null;
@@ -2638,6 +2656,12 @@
     const slipTargetStakeEl = document.getElementById('slipTargetStake');
     const smartPicksSection = document.getElementById('smart-picks-section');
     const smartPicksCount = document.getElementById('smartPicksCount');
+    const smartPicksDebugEl = document.getElementById('smartPicksDebug');
+    const smartPicksModeLabel = document.getElementById('smartPicksModeLabel');
+    const smartPicksSubtitle = document.getElementById('smartPicksSubtitle');
+    const fetchTodayOddsBtn = document.getElementById('fetchTodayOddsBtn');
+    const smartOddsBookmaker = document.getElementById('smartOddsBookmaker');
+    const todayOddsStatus = document.getElementById('todayOddsStatus');
     const apiFootballStatusPill = document.getElementById('apiFootballStatusPill');
     const apiFootballStatusLabel = document.getElementById('apiFootballStatusLabel');
     const dataSourceNoteEl = document.getElementById('dataSourceNote');
@@ -2744,6 +2768,13 @@
     function toggleSlip(matchId) {
       const id = String(matchId || '');
       if (!id) return;
+      if (!slipIds.has(id)) {
+        const match = getMatchById(id);
+        if (match && isMatchStartedOrFinished(match)) {
+          showToast('Started/finished matches cannot be added to Slip Builder');
+          return;
+        }
+      }
       if (slipIds.has(id)) slipIds.delete(id); else slipIds.add(id);
       saveSlipIds();
       updateSlipBarUI();
@@ -2756,7 +2787,8 @@
     }
     function getSlipMatches() {
       const all = getAllMatches();
-      return Array.from(slipIds).map(id => all.find(m => String(m.id) === String(id))).filter(Boolean);
+      // v3020: exclude started/finished matches from Slip Builder selection.
+      return Array.from(slipIds).map(id => all.find(m => String(m.id) === String(id))).filter(m => m && !isMatchStartedOrFinished(m));
     }
     function slipMarketKeyForAutoBuildItem(item) {
       const market = String(item?.market || '').toLowerCase();
@@ -2771,6 +2803,7 @@
       const id = String(item?.matchId || '');
       const odds = Number(item?.odds);
       if (!id || !Number.isFinite(odds) || odds <= 1) return false;
+      if (isMatchStartedOrFinished(getMatchById(id))) return false;
       slipIds.add(id);
       slipSelections[id] = {
         marketKey: slipMarketKeyForAutoBuildItem(item),
@@ -2823,9 +2856,35 @@
     function writeCachedSlipOdds(fixtureId, data) {
       try { localStorage.setItem(slipOddsCacheKey(fixtureId), JSON.stringify(data)); } catch (_) {}
     }
+    // Single status source of truth: fixture.status.short (v3020).
+    // Prevents "LIVE" + "UPCOMING" double labels on the same match card.
+    function getMatchStatusShort(match) {
+      return String(match?.statusShort || match?.liveData?.statusShort || match?.liveData?.status || match?.status || 'NS').trim().toUpperCase();
+    }
+    function getMatchStatusInfo(match) {
+      const short = getMatchStatusShort(match);
+      const liveCodes = ['LIVE','1H','2H','HT','ET','P','BT','SUSPENDED','IN_PLAY','PAUSED'];
+      const finishedCodes = ['FT','AET','PEN','FT_PEN','FINISHED','ENDED','POSTPONED','CANCELLED'];
+      const upcomingCodes = ['NS','TBD','SCHEDULED','TIMED','UPCOMING'];
+      if (liveCodes.includes(short) || short.includes('LIVE')) return { short, label: 'Live', cls: 'live' };
+      if (finishedCodes.includes(short)) return { short, label: 'Finished', cls: 'finished' };
+      if (upcomingCodes.includes(short)) return { short, label: 'Upcoming', cls: 'upcoming' };
+      const st = String(match?.status || match?.liveData?.status || '').toLowerCase();
+      if (st === 'live') return { short, label: 'Live', cls: 'live' };
+      if (st === 'finished' || st === 'ft') return { short, label: 'Finished', cls: 'finished' };
+      return { short, label: 'Upcoming', cls: 'upcoming' };
+    }
+    function isUpcomingNotStartedMatch(match) {
+      if (!match) return false;
+      const info = getMatchStatusInfo(match);
+      if (info.cls !== 'upcoming') return false;
+      if (info.short && !['NS','TBD','SCHEDULED','TIMED','UPCOMING',''].includes(info.short)) return false;
+      const ts = getMatchKickoffTs(match);
+      return !Number.isFinite(ts) || ts > Date.now();
+    }
     function isMatchStartedOrFinished(match) {
-      const status = String(match?.status || match?.liveData?.status || '').toLowerCase();
-      if (status.includes('live') || status.includes('finished') || status.includes('ft') || status.includes('started')) return true;
+      if (!match) return true;
+      if (getMatchStatusInfo(match).cls !== 'upcoming') return true;
       const ts = Date.parse(match?.kickoff || match?.liveData?.kickoff || '');
       return Number.isFinite(ts) ? ts <= Date.now() : false;
     }
@@ -3087,16 +3146,24 @@
     }
 
     function updateSlipOddsDebug() {
-      if (slipOddsDebug) slipOddsDebug.textContent = 'DEBUG oddsFetched=' + (slipOddsState.fetched || 0) + ' oddsError=' + (slipOddsState.error || 'none');
-      if (slipOddsStatus) slipOddsStatus.textContent = 'Odds fetched for ' + (slipOddsState.fetched || 0) + ' leg(s)';
+      if (slipOddsDebug) slipOddsDebug.textContent = 'DEBUG oddsFetched=' + (slipOddsState.fetched || 0) + ' oddsError=' + (slipOddsState.error || 'none') + ' requestsThisAction=' + (slipOddsState.requestsThisAction || 0);
+      if (slipOddsStatus) slipOddsStatus.textContent = 'Fallback: uses 1 request per match · fetched for ' + (slipOddsState.fetched || 0) + ' leg(s)';
     }
 
     async function fetchSlipOddsForSelected() {
+      // v3020: per-match Fetch Odds is a fallback only; warn that it uses 1 request per uncached match.
       const items = getSlipMatches().slice(0, 10);
       let fetched = 0;
       let lastErr = 'none';
+      let requestsThisAction = 0;
+      slipOddsState.requestsThisAction = 0;
       if (!items.length) { slipOddsState.fetched = 0; slipOddsState.error = 'none'; updateSlipOddsDebug(); renderSlipModal(); return; }
+      if (slipOddsStatus) slipOddsStatus.textContent = 'Fallback Fetch Odds uses 1 request per uncached match...';
       if (fetchSlipOddsBtn) { fetchSlipOddsBtn.disabled = true; fetchSlipOddsBtn.textContent = 'Fetching...'; }
+      const mod = getLiveModule();
+      const afProvider = (mod?.getProviders?.() || []).filter(p => p && p.enabled !== false && p.key && p.type === 'api-football').sort((a,b)=>(a.priority||0)-(b.priority||0))[0] || null;
+      const apiKey = afProvider?.key || mod?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
+      const base = String(afProvider?.baseUrl || 'https://v3.football.api-sports.io').trim().replace(/\/+$/, '');
       for (const match of items) {
         const fid = fixtureIdFromMatchId(match?.id);
         const cached = readCachedSlipOdds(fid);
@@ -3107,15 +3174,11 @@
           continue;
         }
         try {
-          const mod = getLiveModule();
-          const apiKey = mod?.getApiKey?.() || (localStorage.getItem('apiFootballKey') || '').trim();
-          if (!apiKey) throw new Error('No API key');
-          const res = await fetch('https://v3.football.api-sports.io/odds?fixture=' + encodeURIComponent(fid), {
-            headers: { 'x-apisports-key': apiKey }
-          });
-          const json = await res.json().catch(() => ({}));
-          try { incrementApiBudget(1); } catch (_) {}
-          if (!res.ok) throw new Error('HTTP ' + res.status);
+          if (!apiKey) throw new Error('No API-Football key');
+          const url = base + '/odds?fixture=' + encodeURIComponent(fid);
+          const json = await fetchJsonDirect(url, { 'x-apisports-key': apiKey });
+          requestsThisAction++;
+          slipOddsState.requestsThisAction = requestsThisAction;
           const errs = json?.errors;
           const hasErr = !!(errs && (Array.isArray(errs) ? errs.length : (typeof errs === 'object' ? Object.keys(errs).length : String(errs).trim())));
           if (hasErr) {
@@ -3135,6 +3198,7 @@
       }
       slipOddsState.fetched = fetched;
       slipOddsState.error = lastErr === 'none' ? 'none' : lastErr;
+      slipOddsState.requestsThisAction = requestsThisAction;
       // recompute selections for matches with newly available markets
       items.forEach(m => ensureSlipSelection(m));
       updateSlipOddsDebug();
@@ -3142,13 +3206,16 @@
       if (fetchSlipOddsBtn) { fetchSlipOddsBtn.disabled = false; fetchSlipOddsBtn.textContent = 'Fetch Odds'; }
     }
     function updateSlipBarUI() {
-      const n = slipIds.size;
+      const n = getSlipMatches().length;
       if (slipCountEl) slipCountEl.textContent = 'Slip (' + n + ')';
       if (slipBar) slipBar.classList.toggle('show', n > 0);
-      // keep buttons in sync when rerendering
+      // keep buttons in sync when rerendering; started/finished matches are excluded
       document.querySelectorAll('[data-slip-toggle]').forEach(btn => {
         const id = String(btn.getAttribute('data-slip-toggle') || '');
-        const on = slipIds.has(id);
+        const started = isMatchStartedOrFinished(getMatchById(id));
+        const on = !started && slipIds.has(id);
+        btn.disabled = started;
+        btn.title = started ? 'Started/finished matches cannot be added to Slip Builder' : '';
         btn.classList.toggle('active', on);
         btn.textContent = on ? '✓ In Slip' : '+ Slip';
       });
@@ -3766,7 +3833,8 @@
     }
 
     function getDataSourceBadge(match) {
-      return { label: 'LIVE', cls: 'live' };
+      const info = getMatchStatusInfo(match);
+      return { label: info.label.toUpperCase(), cls: info.cls === 'live' ? 'live' : 'upcoming' };
     }
 
     let bannerRetryTimer = null;
@@ -3804,11 +3872,19 @@
     function updateBestPickSummary(bestPick) {
       const value = Number(bestPick?.value);
       const hasBestPick = !!bestPick && Number.isFinite(value);
-      if (bestEdgeValue) {
-        bestEdgeValue.textContent = hasBestPick ? ((value > 0 ? '+' : '') + value.toFixed(1) + '%') : 'No value found today';
-        bestEdgeValue.className = !hasBestPick ? 'edge-empty' : (value > 10 ? 'edge-green' : (value >= 5 ? 'edge-yellow' : 'edge-grey'));
+      if (bestPick?.oddsRanked && Number.isFinite(Number(bestPick.favouriteOdd))) {
+        if (bestEdgeValue) {
+          bestEdgeValue.textContent = Number(bestPick.favouriteOdd).toFixed(2);
+          bestEdgeValue.className = 'best-edge-positive';
+        }
+        if (bestEdgeUnit) { bestEdgeUnit.hidden = false; bestEdgeUnit.textContent = 'odds-ranked · no form model'; }
+      } else {
+        if (bestEdgeValue) {
+          bestEdgeValue.textContent = hasBestPick ? ((value > 0 ? '+' : '') + value.toFixed(1) + '%') : 'No value found today';
+          bestEdgeValue.className = !hasBestPick ? 'edge-empty' : (value > 10 ? 'edge-green' : (value >= 5 ? 'edge-yellow' : 'edge-grey'));
+        }
+        if (bestEdgeUnit) { bestEdgeUnit.hidden = !hasBestPick; bestEdgeUnit.textContent = 'value'; }
       }
-      if (bestEdgeUnit) bestEdgeUnit.hidden = !hasBestPick;
       if (!dataStatusBadge) return;
       const pickName = hasBestPick
         ? (bestPick.bet?.pick || (bestPick.match?.home?.name + ' vs ' + bestPick.match?.away?.name))
@@ -3850,6 +3926,20 @@
       }
 
       const best = resolvedPicks && resolvedPicks[0];
+      if (best && best.oddsRanked && Number.isFinite(Number(best.favouriteOdd))) {
+        const matchName = best.match?.home?.name && best.match?.away?.name
+          ? best.match.home.name + ' vs ' + best.match.away.name
+          : 'Top odds-ranked fixture';
+        const pickLabel = best.bet?.pick || (best.favouriteSide === 'away' ? 'Away (2)' : 'Home (1)');
+        badge.className = 'data-status-badge pick-summary';
+        badgeText.textContent = matchName + ' · ' + pickLabel;
+        bannerValue.textContent = Number(best.favouriteOdd).toFixed(2);
+        bannerValue.className = 'best-edge-positive';
+        if (bannerUnit) { bannerUnit.hidden = false; bannerUnit.textContent = 'odds-ranked · no form model'; }
+        sub.innerHTML = 'Odds-ranked, no form model — upcoming fixtures (NS/TBD) sorted by lowest favourite odds / market margin.';
+        return;
+      }
+      if (bannerUnit) bannerUnit.textContent = 'value';
       if (!best || !Number.isFinite(Number(best.value))) {
         badge.className = 'data-status-badge pick-summary';
         badgeText.textContent = 'No value found today';
@@ -4091,6 +4181,7 @@
         venue: liveMatch?.venue || liveMatch?.leagueName || '',
         marketsNote: 'Live fixture',
         status,
+        statusShort: String(liveMatch?.statusShort || 'NS').toUpperCase(),
         dataSource: String(liveMatch?.source || 'LIVE').toUpperCase(),
         liveData: { ...(liveMatch || {}), source: String(liveMatch?.source || 'LIVE').toUpperCase() },
         liveMinute: (liveMatch?.minute != null && liveMatch?.minute !== '') ? liveMatch.minute : null,
@@ -4149,6 +4240,7 @@
           existing.away.logoUrl = liveMatch.awayLogoUrl;
           logoUrlCache.set(normalizeTeamName(existing.away.name || liveMatch.awayName || ''), liveMatch.awayLogoUrl);
         }
+        if (liveMatch.statusShort) existing.statusShort = String(liveMatch.statusShort).toUpperCase();
         if (liveMatch.status) existing.status = String(liveMatch.status).toLowerCase() === 'live' ? 'live' : (String(liveMatch.status).toLowerCase() === 'finished' ? 'finished' : 'upcoming');
         if (liveMatch.minute != null && liveMatch.minute !== '') existing.liveMinute = liveMatch.minute;
         if (liveMatch.homeScore != null && liveMatch.awayScore != null) existing.liveScore = { home: liveMatch.homeScore, away: liveMatch.awayScore };
@@ -4318,6 +4410,134 @@
       return updated;
     }
 
+    // -----------------------------
+    // v3020: bulk 1X2 odds merge (cached 6h, no per-match fetch)
+    // -----------------------------
+    function setBulkOddsState(payload) {
+      const p = payload || null;
+      bulkOddsState = {
+        pagesFetched: Number(p?.pagesFetched) || 0,
+        maxPages: Number(p?.maxPages) || 3,
+        requestsThisAction: Number(p?.requestsThisAction) || 0,
+        oddsFixtures: Number(p?.oddsFixtures) || 0,
+        cacheAgeMin: p?.cacheAgeMin != null ? Number(p.cacheAgeMin) : null,
+        cacheAge: p?.cacheAge || null,
+        cached: !!p?.cached,
+        hasMorePages: !!p?.hasMorePages,
+        byFixtureId: (p && p.byFixtureId) || {},
+        error: p?.error || null
+      };
+      window.ValueEdgeBulkOdds = bulkOddsState;
+      updateSmartPicksDebugUI();
+      updateTodayOddsStatusUI();
+      return bulkOddsState;
+    }
+
+    function getBulkOddsDebugSuffix() {
+      const age = bulkOddsState.cacheAgeMin != null ? (bulkOddsState.cacheAgeMin + 'min') : 'none';
+      return ' oddsFixtures=' + (bulkOddsState.oddsFixtures || 0)
+        + ' oddsPages=' + (bulkOddsState.pagesFetched || 0)
+        + ' oddsCacheAge=' + age
+        + ' requestsThisAction=' + (bulkOddsState.requestsThisAction || 0);
+    }
+
+    function updateSmartPicksDebugUI() {
+      if (smartPicksDebugEl) smartPicksDebugEl.textContent = 'DEBUG' + getBulkOddsDebugSuffix();
+      // Also surface the same fields at the end of the Target Mode DEBUG line.
+      const tmDbg = document.getElementById('tmDebug');
+      if (tmDbg && !tmDbg.textContent.includes('oddsFixtures=')) tmDbg.textContent += getBulkOddsDebugSuffix();
+      updateDebugStatusUI();
+    }
+
+    function updateTodayOddsStatusUI() {
+      if (!todayOddsStatus) return;
+      const s = bulkOddsState;
+      if (s.error) {
+        todayOddsStatus.textContent = 'Bulk odds error: ' + s.error;
+        return;
+      }
+      if (!s.oddsFixtures) {
+        todayOddsStatus.textContent = 'Bulk 1X2 odds: not cached yet · tap Fetch Today\'s Odds';
+        return;
+      }
+      const cachePart = s.cached ? ('Cached ' + (s.cacheAge || (s.cacheAgeMin != null ? (s.cacheAgeMin + 'm') : 'recent')) + ' old') : 'Fetched just now';
+      const more = s.hasMorePages ? ' · capped at ' + s.maxPages + ' pages' : '';
+      todayOddsStatus.textContent = cachePart + ' · ' + s.oddsFixtures + ' fixtures with 1X2 · ' + s.pagesFetched + ' page(s)' + more;
+    }
+
+    function applyBulkOddsToMatches(payload) {
+      const s = setBulkOddsState(payload);
+      const byId = s.byFixtureId || {};
+      let merged = 0;
+      getAllMatches().forEach(match => {
+        const fid = fixtureIdFromMatchId(match?.id);
+        const entry = byId[fid] || byId[String(match?.id || '')] || null;
+        if (entry && Number(entry.homeOdd) > 1 && Number(entry.drawOdd) > 1 && Number(entry.awayOdd) > 1) {
+          match.bulkOdds = entry;
+          merged++;
+        } else {
+          match.bulkOdds = null;
+        }
+      });
+      window.buildSmartPicks?.();
+      window.updateBanner?.(window.smartPicksResults);
+      return merged;
+    }
+
+    function syncCachedBulkOddsToMatches() {
+      const mod = getLiveModule();
+      const cache = mod?.getTodayBulkOddsCache?.() || null;
+      if (!cache) {
+        setBulkOddsState(null);
+        getAllMatches().forEach(m => { m.bulkOdds = null; });
+        return 0;
+      }
+      const ageMs = mod.getTodayBulkOddsCacheAgeMs?.() ?? null;
+      const ageMin = ageMs == null ? null : Math.floor(ageMs / 60000);
+      const entries = Object.keys(cache.byFixtureId || {}).map(k => cache.byFixtureId[k]);
+      const oddsFixtures = entries.filter(e => e && Number(e.homeOdd) > 1 && Number(e.drawOdd) > 1 && Number(e.awayOdd) > 1).length;
+      return applyBulkOddsToMatches({
+        cached: true,
+        pagesFetched: Number(cache.pagesFetched) || 0,
+        maxPages: Number(cache.maxPages) || 3,
+        hasMorePages: !!cache.hasMorePages,
+        requestsThisAction: 0,
+        oddsFixtures,
+        cacheAgeMin: ageMin,
+        cacheAge: mod.formatAge ? mod.formatAge(ageMs) : null,
+        byFixtureId: cache.byFixtureId,
+        error: null
+      });
+    }
+
+    async function fetchTodayBulkOddsForSmartPicks() {
+      const mod = getLiveModule();
+      if (!mod?.fetchTodayBulkOdds) {
+        setBulkOddsState({ error: 'Live-data module not loaded' });
+        renderMatches();
+        return;
+      }
+      if (fetchTodayOddsBtn) { fetchTodayOddsBtn.disabled = true; fetchTodayOddsBtn.textContent = 'Fetching odds...'; }
+      try {
+        const storedBookmaker = mod.getBulkOddsBookmaker?.() || 8;
+        const inputBookmaker = Number(smartOddsBookmaker?.value);
+        const bookmaker = Number.isFinite(inputBookmaker) && inputBookmaker > 0 ? Math.floor(inputBookmaker) : storedBookmaker;
+        if (bookmaker !== storedBookmaker) mod.setBulkOddsBookmaker?.(bookmaker);
+        const result = await mod.fetchTodayBulkOdds({ bookmaker, maxPages: 3 });
+        applyBulkOddsToMatches(result);
+        renderMatches();
+        if (result.cached) showToast('Cached 1X2 odds (' + result.cacheAge + ' old) · ' + result.oddsFixtures + ' fixtures · 0 requests');
+        else showToast('Fetched ' + result.oddsFixtures + ' fixtures · ' + result.pagesFetched + ' page(s) · ' + result.requestsThisAction + ' request(s)');
+      } catch (err) {
+        const msg = err?.message || 'Bulk odds fetch failed';
+        setBulkOddsState({ error: msg });
+        showToast(msg);
+      } finally {
+        if (fetchTodayOddsBtn) { fetchTodayOddsBtn.disabled = false; fetchTodayOddsBtn.textContent = "Fetch Today's Odds (1 request)"; }
+        updateSmartPicksDebugUI();
+      }
+    }
+
     function renderOfflineState() {
       const isLive = getLiveStatus() === 'LIVE';
       const hasMatches = getAllMatches().length > 0;
@@ -4394,8 +4614,9 @@
       const requestsThisRefresh = (extra.requestsThisRefresh != null ? extra.requestsThisRefresh : (dbg.requestsThisRefresh != null ? dbg.requestsThisRefresh : 0));
       const budgetWarn = (Number(budgetUsed) >= 90) ? ' budget=WARNING_STOP_90/day' : '';
       const cacheAge = dbg.cacheAge ? (' cacheAge=' + dbg.cacheAge) : '';
-      // v3019+: DEBUG line must start with this exact field order/prefix.
-      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' requestsThisRefresh=' + requestsThisRefresh + ' budgetUsed=' + budgetUsed + '/' + budgetLimit + budgetWarn + cacheAge + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText);
+      // v3020+: DEBUG line must start with this exact field order/prefix.
+      const oddsAge = bulkOddsState.cacheAgeMin != null ? (bulkOddsState.cacheAgeMin + 'min') : 'none';
+      el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' requestsThisRefresh=' + requestsThisRefresh + ' budgetUsed=' + budgetUsed + '/' + budgetLimit + budgetWarn + cacheAge + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText) + ' oddsFixtures=' + (bulkOddsState.oddsFixtures || 0) + ' oddsPages=' + (bulkOddsState.pagesFetched || 0) + ' oddsCacheAge=' + oddsAge + ' requestsThisAction=' + (bulkOddsState.requestsThisAction || 0);
     }
 
     function updateLiveDataMetaUI() {
@@ -4464,6 +4685,8 @@
         clearLiveMatches();
         const merged = (getApiFootballStatus() === 'LIVE') ? applyLiveDataToMatches(liveData) : 0;
         window.__lastMergedCount = merged;
+        // v3020: merge cached bulk 1X2 odds by fixture.id (0 requests; 6h cache).
+        syncCachedBulkOddsToMatches();
         // Never cache if merged=0.
         if (merged === 0 && !liveData?.cached) {
           try { localStorage.removeItem('valueedge_fixtures_cache_v1'); } catch (_) {}
@@ -4702,10 +4925,14 @@
         const league = getLeague(match.leagueId);
         const selected = match.id === selectedMatchId;
         const sourceBadge = getDataSourceBadge(match);
-        const isLive = String(match.status).toLowerCase() === 'live';
-        const isFinished = String(match.status).toLowerCase() === 'finished';
-        const statusClass = isLive ? 'live' : 'upcoming';
-        const statusLabel = isLive ? 'Live' : (isFinished ? 'Finished' : 'Upcoming');
+        const statusInfo = getMatchStatusInfo(match);
+        const isLive = statusInfo.cls === 'live';
+        const isFinished = statusInfo.cls === 'finished';
+        const statusClass = statusInfo.cls;
+        const statusLabel = statusInfo.label;
+        const bulkOdds = match.bulkOdds || null;
+        const odds1x2Html = (bulkOdds && Number(bulkOdds.homeOdd) > 1 && Number(bulkOdds.drawOdd) > 1 && Number(bulkOdds.awayOdd) > 1)
+          ? `<span class="odds-1x2" title="Cached bulk 1X2 odds (bookmaker ${escapeHtml(String(bulkOdds.bookmakerId || 8))})">1X2 <strong>${Number(bulkOdds.homeOdd).toFixed(2)}</strong> / <strong>${Number(bulkOdds.drawOdd).toFixed(2)}</strong> / <strong>${Number(bulkOdds.awayOdd).toFixed(2)}</strong></span>` : '';
         const followed = isFollowed(match.leagueId);
         const avgText = leagueAvgLabel(match.leagueId);
         const leagueName = league ? league.league_name : 'League';
@@ -4772,7 +4999,6 @@
                   <span class="flag" aria-hidden="true">${escapeHtml(flag)}</span>
                   <span class="league-name-text">${escapeHtml(getMatchLeagueName(match) || leagueName)}</span>
                 </span>
-                <span class="source-badge ${sourceBadge.cls}" title="Data source">${escapeHtml(sourceBadge.label)}</span>
                 ${liveScoreHtml || `<span class="match-time">
                   <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                     <path d="M12 8V12L15 15M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C16.9706 3 21 7.02944 21 12Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -4785,8 +5011,8 @@
                   <path d="M12 3.8L14.85 9.58L21.2 10.5L16.6 14.98L17.69 21.3L12 18.31L6.31 21.3L7.4 14.98L2.8 10.5L9.15 9.58L12 3.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
                 </svg>
               </button>
-              <button type="button" class="slip-toggle-btn ${inSlip ? 'active' : ''}" data-slip-toggle="${escapeHtml(match.id)}" aria-pressed="${inSlip ? 'true' : 'false'}">${inSlip ? '✓ In Slip' : '+ Slip'}</button>
-              <span class="status-pill ${statusClass}">${statusLabel}</span>
+              <button type="button" class="slip-toggle-btn ${inSlip ? 'active' : ''}" data-slip-toggle="${escapeHtml(match.id)}" aria-pressed="${inSlip ? 'true' : 'false'}" ${isLive || isFinished ? 'disabled title="Started/finished matches cannot be added to Slip Builder"' : ''}>${inSlip ? '✓ In Slip' : '+ Slip'}</button>
+              <span class="status-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
             </div>
 
             <div class="teams-row">
@@ -4816,6 +5042,7 @@
                 <span>${escapeHtml(match.venue)}</span>
                 <span class="dot-sep"></span>
                 <span>${escapeHtml(match.marketsNote)}</span>
+                ${odds1x2Html}
                 <span class="league-avg-pill" title="League model baseline">${escapeHtml(avgText)}</span>
               </div>
               <div class="pick-indicator">
@@ -5457,7 +5684,7 @@
             const status = oddsData?.status || 'idle';
             const statusText = status === 'cached' ? 'Cached odds' : (status === 'ok' ? 'Odds fetched' : (status === 'error' ? ('Error: ' + (oddsData?.error || 'fetch failed')) : 'Odds not fetched yet'));
             const started = isMatchStartedOrFinished(m);
-            const warn = started ? '<div style="margin-top:8px;font-size:11px;color:#f5dea0;background:rgba(242,193,78,0.08);border:1px solid rgba(242,193,78,0.18);padding:7px 8px;border-radius:8px;">Started - odds may be stale (still allowed)</div>' : '';
+            const warn = started ? '<div style="margin-top:8px;font-size:11px;color:#f5dea0;background:rgba(242,193,78,0.08);border:1px solid rgba(242,193,78,0.18);padding:7px 8px;border-radius:8px;">Started/finished - excluded from Slip Builder selection</div>' : '';
             const marketOptions = markets.length ? markets.map(mk => `<option value="${escapeHtml(mk.key)}" ${selectedMarket && mk.key===selectedMarket.key ? 'selected' : ''}>${escapeHtml(mk.label)}</option>`).join('') : '<option value="">No main markets yet</option>';
             const outcomes = selectedMarket?.outcomes || [];
             const outcomeBtns = outcomes.length ? outcomes.map(o => {
@@ -5535,6 +5762,11 @@
       slipRiskProfile?.addEventListener('change', () => { setSlipRisk(slipRiskProfile.value || 'balanced'); renderSlipModal(); });
       slipManualStakeInput?.addEventListener('input', () => { renderSlipModal(); });
       fetchSlipOddsBtn?.addEventListener('click', () => { fetchSlipOddsForSelected().catch(err => { slipOddsState.error = err?.message || String(err); updateSlipOddsDebug(); renderSlipModal(); }); });
+      fetchTodayOddsBtn?.addEventListener('click', () => { fetchTodayBulkOddsForSmartPicks(); });
+      smartOddsBookmaker?.addEventListener('change', () => {
+        const v = Number(smartOddsBookmaker.value);
+        if (Number.isFinite(v) && v > 0) getLiveModule()?.setBulkOddsBookmaker?.(Math.floor(v));
+      });
     }
 
     function openSlipModal() {
@@ -5615,7 +5847,7 @@
         const dbg = liveData?.debug || {};
         const savedCount = (dbg.savedCount != null ? dbg.savedCount : ((getLiveModule()?.getProviders?.() || []).length));
         const enabledCount = (dbg.enabledCount != null ? dbg.enabledCount : ((getLiveModule()?.getProviders?.() || []).filter(p => p && p.enabled && p.key).length));
-        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} http=${dbg.httpStatus ?? '--'} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} savedCount=${savedCount} enabledCount=${enabledCount} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}`;
+        tmDebugEl.textContent = `DEBUG provider=${dbg.provider || liveData?.provider || activeProviderType || 'none'} fixturesFetched=${(dbg.fixturesFetched ?? dbg.rawCount ?? 0)} http=${dbg.httpStatus ?? '--'} dateFrom=${dbg.dateFrom || '--'} dateTo=${dbg.dateTo || '--'} savedCount=${savedCount} enabledCount=${enabledCount} scan=${scanWindow} topFound=${topFound} scanned=${matchesScanned} topOnly=${topOnlyLabel} psl=${pslLabel} oddsFetched=${oddsFetched} oddsError=${oddsError} oddsDisabled=${oddsNetworkDisabled ? 'network' : 'none'} predFetched=${predFetched} predStatus=${predStatus} predErr=${predErrField} predUrl=${lastPredUrl} predDisabled=${predNetworkDisabled ? 'network' : 'none'} cached=${oddsCached+predCached} newCalls=${oddsFetched+predFetched}` + getBulkOddsDebugSuffix();
       }
       if (activeProviderType === 'football-data') {
         setTmStatus('Football-Data provides fixtures only (no odds/predictions). Smart Picks / Auto Build unavailable for this provider. Showing fixtures only.', 'err');
@@ -6518,6 +6750,8 @@
     // -----------------------------
     async function init() {
       getLiveModule()?.ensureSmartPickRefreshDefaults?.();
+      const savedBookmaker = getLiveModule()?.getBulkOddsBookmaker?.() || 8;
+      if (smartOddsBookmaker) smartOddsBookmaker.value = String(savedBookmaker);
       // Drop any legacy placeholder key; a real saved key is auto-migrated into the first
       // provider entry by the live-data module (getProviders()).
       try {

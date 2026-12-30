@@ -1,4 +1,4 @@
-const CACHE = 'valueedge-v3019-budget';
+const CACHE = 'valueedge-v3020-odds';
 const FILES = [
   '/valueedge/',
   '/valueedge/index.html',

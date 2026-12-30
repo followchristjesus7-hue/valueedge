@@ -34,6 +34,41 @@ function escapeSmartPickText(value) {
     .replace(/'/g, '&#039;');
 }
 
+// ---------------- v3020: odds-ranked, no form model ----------------
+function smartFixtureId(match) {
+  const s = String(match?.id || '').trim();
+  const hit = s.match(/(\d+)/);
+  return hit ? hit[1] : s;
+}
+
+function smartStatusShort(match) {
+  return String(match?.statusShort || match?.liveData?.statusShort || match?.liveData?.status || match?.status || 'NS').trim().toUpperCase();
+}
+
+function isUpcomingNotStartedSmartMatch(match) {
+  if (!match) return false;
+  const short = smartStatusShort(match);
+  const liveCodes = ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'BT', 'SUSPENDED', 'IN_PLAY', 'PAUSED'];
+  const finishedCodes = ['FT', 'AET', 'PEN', 'FT_PEN', 'FINISHED', 'ENDED', 'POSTPONED', 'CANCELLED'];
+  const upcomingCodes = ['NS', 'TBD', 'SCHEDULED', 'TIMED', 'UPCOMING'];
+  if (liveCodes.includes(short) || short.includes('LIVE')) return false;
+  if (finishedCodes.includes(short)) return false;
+  const st = String(match.status || match.liveData?.status || '').toLowerCase();
+  if (st === 'live' || st === 'finished' || st === 'ft' || st === 'started') return false;
+  if (short && !upcomingCodes.includes(short)) return false;
+  const rawKickoff = match.kickoff || match.liveData?.kickoff || '';
+  const ts = Date.parse(rawKickoff);
+  return !Number.isFinite(ts) || ts > Date.now();
+}
+
+function getBulkOddsForSmartMatch(match) {
+  const direct = match?.bulkOdds;
+  if (direct && Number(direct.homeOdd) > 1 && Number(direct.drawOdd) > 1 && Number(direct.awayOdd) > 1) return direct;
+  const cache = window.ValueEdgeBulkOdds?.byFixtureId || {};
+  const odds = cache[smartFixtureId(match)] || cache[String(match?.id || '')] || null;
+  return odds && Number(odds.homeOdd) > 1 && Number(odds.drawOdd) > 1 && Number(odds.awayOdd) > 1 ? odds : null;
+}
+
 function buildSmartPicks(options = {}) {
   options = options || {};
   try {
@@ -41,43 +76,81 @@ function buildSmartPicks(options = {}) {
     const all = apiStatus === 'LIVE' ? getAllMatches() : [];
     const picks = [];
     all.forEach(match => {
-      (match.bets || []).forEach(bet => {
-        if (bet.source !== 'ODDS_API' || !Number.isFinite(Number(bet.prob))) return;
-        const value = calcSmartValue(bet);
-        if (value.value > 0) picks.push({ match, bet, ...value, reason: getReason(match) });
+      // v3020: never include started/finished matches; no form/prediction calls required.
+      if (!isUpcomingNotStartedSmartMatch(match)) return;
+      const odds = getBulkOddsForSmartMatch(match);
+      if (!odds) return;
+      const homeOdd = Number(odds.homeOdd);
+      const drawOdd = Number(odds.drawOdd);
+      const awayOdd = Number(odds.awayOdd);
+      const favouriteOdd = Math.min(homeOdd, awayOdd);
+      const favouriteSide = homeOdd <= awayOdd ? 'home' : 'away';
+      const margin = Number.isFinite(Number(odds.margin))
+        ? Number(odds.margin)
+        : Math.max(0, (1 / homeOdd) + (1 / drawOdd) + (1 / awayOdd) - 1);
+      const favPick = favouriteSide === 'home'
+        ? (match.home?.name + ' (1)')
+        : (match.away?.name + ' (2)');
+      const hasForm = !!(getSmartFormString(match, 'home') && getSmartFormString(match, 'away'));
+      picks.push({
+        match,
+        bet: { market: '1X2 Match Winner', pick: favPick, odds: favouriteOdd, source: 'BULK_ODDS' },
+        oddsRanked: true,
+        favouriteOdd,
+        favouriteSide,
+        margin,
+        hasForm,
+        value: Number.NEGATIVE_INFINITY,
+        reason: hasForm
+          ? 'Odds-ranked with form data available — lowest favourite 1X2 price and tightest market margin among upcoming fixtures (NS/TBD).'
+          : 'Odds-ranked, no form model — lowest favourite 1X2 price and tightest market margin among upcoming fixtures (NS/TBD).'
       });
     });
 
-    picks.sort((a, b) => b.value - a.value);
+    // Lowest favourite odds first, then tightest 1X2 market margin, then soonest kickoff.
+    const kickoffOf = m => {
+      const ts = Date.parse(m?.kickoff || m?.liveData?.kickoff || '');
+      return Number.isFinite(ts) ? ts : Number.POSITIVE_INFINITY;
+    };
+    picks.sort((a, b) =>
+      a.favouriteOdd - b.favouriteOdd ||
+      a.margin - b.margin ||
+      kickoffOf(a.match) - kickoffOf(b.match)
+    );
     const topPicks = picks.slice(0, 10);
     const section = document.getElementById('smart-picks-section');
     const box = document.getElementById('smart-picks-list');
     const count = document.getElementById('smartPicksCount');
     if (count) count.textContent = `(${topPicks.length})`;
+    const modeLabel = document.getElementById('smartPicksModeLabel');
+    const anyNoForm = topPicks.some(entry => !entry.hasForm);
+    if (modeLabel) {
+      modeLabel.hidden = !topPicks.length || !anyNoForm;
+      modeLabel.textContent = 'Odds-ranked, no form model';
+    }
     window.smartPicksResults = topPicks;
     if (!options.skipBannerUpdate) window.updateBanner?.(topPicks);
     if (!section || !box) return topPicks;
 
     if (!topPicks.length) {
       box.innerHTML = apiStatus === 'LIVE'
-        ? '<div class="smart-pick-empty">No live odds and verified team form are currently available for a value pick.</div>'
+        ? '<div class="smart-pick-empty">No cached 1X2 odds for upcoming matches yet. Tap “Fetch Today\'s Odds (1 request)” to load bulk odds into Smart Picks.</div>'
         : '<div class="smart-pick-empty offline-empty">OFFLINE - Connect API key to see live picks.</div>';
       return topPicks;
     }
 
     box.innerHTML = topPicks.map((entry, index) => {
       const { match, bet } = entry;
-      const value = entry.value;
-      const badge = value > 12 ? { label: 'STRONG', cls: 'strong' } : value > 6 ? { label: 'GOOD', cls: 'good' } : { label: 'LEAN', cls: 'lean' };
+      const favouriteOdd = entry.favouriteOdd;
+      const badge = favouriteOdd <= 1.6 ? { label: 'STRONG', cls: 'strong' } : favouriteOdd <= 2.2 ? { label: 'GOOD', cls: 'good' } : { label: 'LEAN', cls: 'lean' };
       const homeForm = getSmartFormString(match, 'home');
       const awayForm = getSmartFormString(match, 'away');
-      const odds = Number(bet.odds);
-      const probability = Number(bet.prob);
       const league = typeof getLeague === 'function' ? getLeague(match.leagueId) : null;
       const leagueName = league?.league_name || '';
       const time = match.time || match.liveData?.kickoff || '';
       const venue = match.venue || '';
       const meta = [time, venue, leagueName].filter(Boolean).map(escapeSmartPickText).join(' · ');
+      const modelLabel = entry.hasForm ? 'Odds-ranked · form available' : 'Odds-ranked, no form model';
 
       return `<article class="smart-pick-card" data-smart-pick="${index + 1}">
         <div class="smart-pick-top">
@@ -87,17 +160,17 @@ function buildSmartPicks(options = {}) {
           </div>
           <span class="smart-pick-badge ${badge.cls}">${badge.label}</span>
         </div>
-        <div class="smart-pick-selection"><span>${escapeSmartPickText(bet.market || '')}</span> · ${escapeSmartPickText(bet.pick || '')}</div>
+        <div class="smart-pick-selection"><span>${escapeSmartPickText(bet.market)}</span> · ${escapeSmartPickText(bet.pick)} <span class="smart-pick-model-note">${escapeSmartPickText(modelLabel)}</span></div>
         <div class="smart-pick-stats">
-          <div class="smart-pick-stat"><span class="smart-pick-stat-label">Odds</span><span class="smart-pick-stat-value">${odds.toFixed(2)}</span></div>
-          <div class="smart-pick-stat"><span class="smart-pick-stat-label">True probability</span><span class="smart-pick-stat-value">${Math.round(probability * 100)}%</span></div>
-          <div class="smart-pick-stat"><span class="smart-pick-stat-label">Value</span><span class="smart-pick-stat-value positive">+${value.toFixed(1)}%</span></div>
+          <div class="smart-pick-stat"><span class="smart-pick-stat-label">Favourite odds</span><span class="smart-pick-stat-value">${favouriteOdd.toFixed(2)}</span></div>
+          <div class="smart-pick-stat"><span class="smart-pick-stat-label">Market margin</span><span class="smart-pick-stat-value muted">${(entry.margin * 100).toFixed(1)}%</span></div>
+          <div class="smart-pick-stat"><span class="smart-pick-stat-label">Implied chance</span><span class="smart-pick-stat-value">${Math.round((1 / favouriteOdd) * 100)}%</span></div>
         </div>
         <div class="smart-pick-reason"><strong>Reason:</strong> ${escapeSmartPickText(entry.reason)}</div>
-        <div class="smart-pick-form">
+        ${(homeForm && awayForm) ? `<div class="smart-pick-form">
           <span><strong>${escapeSmartPickText(match.home.name)}</strong> form: [${escapeSmartPickText(homeForm)}]</span>
           <span><strong>${escapeSmartPickText(match.away.name)}</strong> form: [${escapeSmartPickText(awayForm)}]</span>
-        </div>
+        </div>` : ''}
       </article>`;
     }).join('');
 
