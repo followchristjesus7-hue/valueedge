@@ -115,7 +115,7 @@ function buildSmartPicks(options = {}) {
   options = options || {};
   try {
     const apiStatus = window.ValueEdgeLiveData?.getApiStatus?.() || 'OFFLINE';
-    const all = apiStatus === 'LIVE' ? getAllMatches() : [];
+    const all = getAllMatches();
     const picks = [];
     all.forEach(match => {
       // v3020: never include started/finished matches; no form/prediction calls required.
