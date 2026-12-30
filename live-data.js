@@ -1137,22 +1137,55 @@
     return Math.max(0, Date.now() - t);
   }
 
+  function bulkBetsHaveMatchWinner(bets) {
+    return (bets || []).some(function (bet) { return /match winner|1x2|full time result|match result/i.test(String(bet && bet.name || '')); });
+  }
+
+  function bulkBetsHaveGoalsOU(bets) {
+    return (bets || []).some(function (bet) {
+      if (!/over\/under|total goals|goals over\/under/i.test(String(bet && bet.name || ''))) return false;
+      return (bet.values || []).some(function (v) { return /^(over|under)\s+\d+(?:\.\d+)?$/i.test(String(v && (v.value || v.name) || '').trim()); });
+    });
+  }
+
+  // v3021: group by bookmaker.id first; use ONE bookmaker only (first with Match Winner + Goals O/U).
+  // Never merge bets/values from different bookmaker ids into the same market.
+  function selectSingleBulkBookmaker(bookmakers, preferredId) {
+    var byId = Object.create(null);
+    var order = [];
+    (Array.isArray(bookmakers) ? bookmakers : []).forEach(function (b, idx) {
+      if (!b || !Array.isArray(b.bets) || !b.bets.length) return;
+      var key = b.id != null ? String(b.id) : ('name:' + String(b.name || idx));
+      if (!byId[key]) { byId[key] = []; order.push(key); }
+      byId[key].push(b);
+    });
+    var groups = order.map(function (key) {
+      // Same-id duplicates: pick one entry, never concatenate their bets.
+      var bm = byId[key].slice().sort(function (a, b) { return (b.bets || []).length - (a.bets || []).length; })[0];
+      return { id: key, bm: bm, bets: bm.bets || [], name: bm.name || '' };
+    });
+    var hasMw = function (g) { return bulkBetsHaveMatchWinner(g.bets); };
+    var hasBoth = function (g) { return hasMw(g) && bulkBetsHaveGoalsOU(g.bets); };
+    var pref = preferredId != null ? String(preferredId) : '';
+    var chosen = groups.find(hasBoth)
+      || (pref ? (groups.find(function (g) { return g.id === pref && hasMw(g); }) || null) : null)
+      || groups.find(hasMw)
+      || groups[0]
+      || null;
+    return chosen;
+  }
+
   function normalizeBulkOddsEntry(entry, bookmakerId) {
     var fixtureId = String((entry && entry.fixture && entry.fixture.id) != null ? entry.fixture.id : '');
     var out = { fixtureId: fixtureId, raw: entry || null };
     if (!fixtureId) return out;
     var bookmakers = Array.isArray(entry && entry.bookmakers) ? entry.bookmakers : [];
-    // Prefer requested bookmaker; otherwise the first bookmaker that carries a 1X2 bet.
-    var bm = bookmakers.find(function (b) {
-      return Number(b && b.id) === Number(bookmakerId) && (b.bets || []).some(function (bet) { return /match winner|1x2|full time result|match result/i.test(String(bet.name || '')); });
-    }) || null;
-    if (!bm) {
-      bm = bookmakers.find(function (b) {
-        return (b.bets || []).some(function (bet) { return /match winner|1x2|full time result|match result/i.test(String(bet.name || '')); });
-      }) || bookmakers[0] || null;
-    }
+    var chosen = selectSingleBulkBookmaker(bookmakers, bookmakerId);
+    var bm = chosen ? chosen.bm : null;
     if (!bm) return out;
-    var bets = Array.isArray(bm.bets) ? bm.bets : [];
+    out.bookmakerId = chosen.id;
+    out.bookmakerName = chosen.name;
+    var bets = chosen.bets;
     var bet = bets.find(function (b) {
       return /match winner|1x2|full time result|match result/i.test(String(b.name || ''));
     }) || bets.find(function (b) {
@@ -1183,8 +1216,6 @@
     out.margin = Math.max(0, margin);
     out.favouriteOdd = favIsHome ? homeOdd : awayOdd;
     out.favouriteSide = favIsHome ? 'home' : 'away';
-    out.bookmakerId = bm.id != null ? bm.id : bookmakerId;
-    out.bookmakerName = bm.name || '';
     return out;
   }
 

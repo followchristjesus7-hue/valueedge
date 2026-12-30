@@ -2149,7 +2149,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3020</span></div>
+        <div class="footer-brand">ValueEdge <span id="appVersion" style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3021</span></div>
         <div>Model probabilities are illustrative. Always bet responsibly.</div>
         <div class="data-source-note" id="dataSourceNote">OFFLINE - Connect API provider to see live picks.</div>
       </footer>
@@ -2331,7 +2331,7 @@
       </div>
 
       <footer class="footer">
-        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3020</span></div>
+        <div class="footer-brand">ValueEdge <span style="font-size:11px;color:var(--text-dim);font-weight:700;vertical-align:middle;">v3021</span></div>
         <div>For informational use only. 18+ Bet responsibly.</div>
       </footer>
     </div>
@@ -2573,7 +2573,7 @@
     let followedLeagues = loadFollowedLeagues();
     let liveData = null;
     let liveOdds = null;
-    // v3020: cached bulk 1X2 odds state for Smart Picks / match cards (no per-match calls).
+    // v3021: cached bulk 1X2 odds state for Smart Picks / match cards (no per-match calls).
     let bulkOddsState = { pagesFetched: 0, requestsThisAction: 0, oddsFixtures: 0, cacheAgeMin: null, byFixtureId: {}, cached: false };
     let autoRefreshTimer = null;
     let countdownTimer = null;
@@ -2787,7 +2787,7 @@
     }
     function getSlipMatches() {
       const all = getAllMatches();
-      // v3020: exclude started/finished matches from Slip Builder selection.
+      // v3021: exclude started/finished matches from Slip Builder selection.
       return Array.from(slipIds).map(id => all.find(m => String(m.id) === String(id))).filter(m => m && !isMatchStartedOrFinished(m));
     }
     function slipMarketKeyForAutoBuildItem(item) {
@@ -2856,7 +2856,7 @@
     function writeCachedSlipOdds(fixtureId, data) {
       try { localStorage.setItem(slipOddsCacheKey(fixtureId), JSON.stringify(data)); } catch (_) {}
     }
-    // Single status source of truth: fixture.status.short (v3020).
+    // Single status source of truth: fixture.status.short (v3021).
     // Prevents "LIVE" + "UPCOMING" double labels on the same match card.
     function getMatchStatusShort(match) {
       return String(match?.statusShort || match?.liveData?.statusShort || match?.liveData?.status || match?.status || 'NS').trim().toUpperCase();
@@ -2982,12 +2982,37 @@
       return targetMarketsFromSlipMarkets(cached.markets || []);
     }
 
-    function normalizeSlipOddsPayload(raw) {
-      // API-Football /odds response: [{bookmakers:[{bets:[{name,values:[{value,odd}]}]}]}]
+    // v3021: group by bookmaker.id first, use ONE bookmaker only (first with Match Winner + Goals O/U).
+    // Never merge bets/values from different bookmaker ids into the same market.
+    function selectSingleSlipBookmaker(raw) {
       const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
       const bookmakers = Array.isArray(root?.bookmakers) ? root.bookmakers : [];
-      const bm = bookmakers.find(b => Array.isArray(b?.bets) && b.bets.length) || bookmakers[0] || null;
-      const bets = Array.isArray(bm?.bets) ? bm.bets : [];
+      const byId = new Map();
+      bookmakers.forEach((b, idx) => {
+        if (!b || !Array.isArray(b.bets) || !b.bets.length) return;
+        const key = b.id != null ? String(b.id) : ('name:' + String(b.name || idx));
+        if (!byId.has(key)) byId.set(key, []);
+        byId.get(key).push(b);
+      });
+      const groups = Array.from(byId.entries()).map(([id, list]) => {
+        // Same-id duplicates: pick one entry, never concatenate their bets.
+        const bm = list.slice().sort((a, b) => (b.bets || []).length - (a.bets || []).length)[0];
+        return { id, bm, bets: bm.bets || [], name: bm.name || '' };
+      });
+      const hasMw = g => g.bets.some(b => /match winner|1x2|full time result|match result/i.test(String(b?.name || '')));
+      const hasOU = g => g.bets.some(b =>
+        /over\/under|total goals|goals over\/under/i.test(String(b?.name || '')) &&
+        (b.values || []).some(v => /^(Over|Under)\s+\d+(?:\.\d+)?$/i.test(String(v?.value ?? v?.name ?? '').trim()))
+      );
+      const chosen = groups.find(g => hasMw(g) && hasOU(g)) || groups.find(hasMw) || groups[0] || null;
+      return { chosen, bookmakers };
+    }
+
+    function normalizeSlipOddsPayload(raw) {
+      // API-Football /odds response: [{bookmakers:[{bets:[{name,values:[{value,odd}]}]}]}]
+      const { chosen, bookmakers } = selectSingleSlipBookmaker(raw);
+      const bm = chosen ? chosen.bm : null;
+      const bets = chosen ? chosen.bets : [];
       const byName = (name) => bets.find(b => String(b?.name || '').toLowerCase() === name.toLowerCase());
       const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
       const markets = [];
@@ -3031,7 +3056,12 @@
       });
 
       markets.sort(slipMarketSort);
-      return { bookmaker: bm?.name || '', markets, rawBookmakerCount: bookmakers.length };
+      return {
+        bookmaker: chosen?.name || '',
+        ...(chosen?.id ? { bookmakerId: chosen.id } : {}),
+        markets,
+        rawBookmakerCount: bookmakers.length
+      };
     }
 
     function getSlipOddsForMatch(match) {
@@ -3150,12 +3180,21 @@
       if (slipOddsStatus) slipOddsStatus.textContent = 'Fallback: uses 1 request per match · fetched for ' + (slipOddsState.fetched || 0) + ' leg(s)';
     }
 
+    // v3021: Slip Builder odds are cached by fixture.id; Smart Picks reads that cache
+    // directly (no form data required) and is re-run immediately after every cache write.
+    function rerunSmartPicksFromSlipOdds() {
+      window.buildSmartPicks?.();
+      window.updateBanner?.(window.smartPicksResults);
+      renderMatches();
+    }
+
     async function fetchSlipOddsForSelected() {
-      // v3020: per-match Fetch Odds is a fallback only; warn that it uses 1 request per uncached match.
+      // v3021: per-match Fetch Odds is a fallback only; warn that it uses 1 request per uncached match.
       const items = getSlipMatches().slice(0, 10);
       let fetched = 0;
       let lastErr = 'none';
       let requestsThisAction = 0;
+      let rerunNeeded = false;
       slipOddsState.requestsThisAction = 0;
       if (!items.length) { slipOddsState.fetched = 0; slipOddsState.error = 'none'; updateSlipOddsDebug(); renderSlipModal(); return; }
       if (slipOddsStatus) slipOddsStatus.textContent = 'Fallback Fetch Odds uses 1 request per uncached match...';
@@ -3171,6 +3210,7 @@
           const derived = slipMarketsFromAutoBuildMarkets(cached.rawMarketsForTarget || []);
           slipOddsState.byId[fid] = { status: 'cached', ...cached, markets: mergeSlipMarkets(cached.markets || [], derived) };
           fetched++;
+          rerunNeeded = true;
           continue;
         }
         try {
@@ -3190,6 +3230,7 @@
           const payload = { ...parsed, rawMarketsForTarget: targetMarkets, fetchedAt: new Date().toISOString(), fixtureId: fid };
           writeCachedSlipOdds(fid, payload);
           slipOddsState.byId[fid] = { status: 'ok', ...payload };
+          rerunNeeded = true;
           if ((parsed.markets || []).length) fetched++; else lastErr = 'No main markets';
         } catch (e) {
           lastErr = (e && e.message) ? e.message : String(e);
@@ -3201,6 +3242,7 @@
       slipOddsState.requestsThisAction = requestsThisAction;
       // recompute selections for matches with newly available markets
       items.forEach(m => ensureSlipSelection(m));
+      if (rerunNeeded) rerunSmartPicksFromSlipOdds();
       updateSlipOddsDebug();
       renderSlipModal();
       if (fetchSlipOddsBtn) { fetchSlipOddsBtn.disabled = false; fetchSlipOddsBtn.textContent = 'Fetch Odds'; }
@@ -3446,10 +3488,9 @@
     }
 
     function parseTargetOdds(raw) {
-      const root = Array.isArray(raw) ? raw[0] : (raw?.response?.[0] || raw?.[0] || raw);
-      const bookmakers = Array.isArray(root?.bookmakers) ? root.bookmakers : [];
-      const bm = bookmakers.find(b => Array.isArray(b?.bets) && b.bets.length) || bookmakers[0] || null;
-      const bets = Array.isArray(bm?.bets) ? bm.bets : [];
+      // v3021: use the SAME single bookmaker as normalizeSlipOddsPayload; never merge across bookmakers.
+      const { chosen } = selectSingleSlipBookmaker(raw);
+      const bets = chosen ? chosen.bets : [];
       const byName = (name) => bets.find(b => String(b?.name || '').toLowerCase() === name.toLowerCase());
       const findName = (re) => bets.find(b => re.test(String(b?.name || '').toLowerCase()));
       const out = [];
@@ -4411,7 +4452,7 @@
     }
 
     // -----------------------------
-    // v3020: bulk 1X2 odds merge (cached 6h, no per-match fetch)
+    // v3021: bulk 1X2 odds merge (cached 6h, no per-match fetch)
     // -----------------------------
     function setBulkOddsState(payload) {
       const p = payload || null;
@@ -4614,7 +4655,7 @@
       const requestsThisRefresh = (extra.requestsThisRefresh != null ? extra.requestsThisRefresh : (dbg.requestsThisRefresh != null ? dbg.requestsThisRefresh : 0));
       const budgetWarn = (Number(budgetUsed) >= 90) ? ' budget=WARNING_STOP_90/day' : '';
       const cacheAge = dbg.cacheAge ? (' cacheAge=' + dbg.cacheAge) : '';
-      // v3020+: DEBUG line must start with this exact field order/prefix.
+      // v3021+: DEBUG line must start with this exact field order/prefix.
       const oddsAge = bulkOddsState.cacheAgeMin != null ? (bulkOddsState.cacheAgeMin + 'min') : 'none';
       el.textContent = 'DEBUG provider=' + provider + ' fixturesFetched=' + fixturesFetched + ' http=' + http + ' dateFrom=' + df + ' dateTo=' + dt + ' savedCount=' + savedCount + ' enabledCount=' + enabledCount + ' requestsThisRefresh=' + requestsThisRefresh + ' budgetUsed=' + budgetUsed + '/' + budgetLimit + budgetWarn + cacheAge + ' raw=' + raw + ' mapped=' + mapped + ' merged=' + merged + ' stored=' + stored + ' rendered=' + rendered + ' withOdds=' + withOdds + ' error=' + (errText === 'none' ? 'none' : errText) + ' oddsFixtures=' + (bulkOddsState.oddsFixtures || 0) + ' oddsPages=' + (bulkOddsState.pagesFetched || 0) + ' oddsCacheAge=' + oddsAge + ' requestsThisAction=' + (bulkOddsState.requestsThisAction || 0);
     }
@@ -4685,7 +4726,7 @@
         clearLiveMatches();
         const merged = (getApiFootballStatus() === 'LIVE') ? applyLiveDataToMatches(liveData) : 0;
         window.__lastMergedCount = merged;
-        // v3020: merge cached bulk 1X2 odds by fixture.id (0 requests; 6h cache).
+        // v3021: merge cached bulk 1X2 odds by fixture.id (0 requests; 6h cache).
         syncCachedBulkOddsToMatches();
         // Never cache if merged=0.
         if (merged === 0 && !liveData?.cached) {
@@ -5683,6 +5724,9 @@
             const selectedMarket = sel ? markets.find(x => String(x.key) === String(sel.marketKey)) : (markets[0] || null);
             const status = oddsData?.status || 'idle';
             const statusText = status === 'cached' ? 'Cached odds' : (status === 'ok' ? 'Odds fetched' : (status === 'error' ? ('Error: ' + (oddsData?.error || 'fetch failed')) : 'Odds not fetched yet'));
+            // v3021: show the single bookmaker whose odds are used for this leg.
+            const bookmakerName = String(oddsData?.bookmaker || '').trim();
+            const bookmakerText = bookmakerName ? ('Bookmaker: ' + bookmakerName) : 'Bookmaker: —';
             const started = isMatchStartedOrFinished(m);
             const warn = started ? '<div style="margin-top:8px;font-size:11px;color:#f5dea0;background:rgba(242,193,78,0.08);border:1px solid rgba(242,193,78,0.18);padding:7px 8px;border-radius:8px;">Started/finished - excluded from Slip Builder selection</div>' : '';
             const marketOptions = markets.length ? markets.map(mk => `<option value="${escapeHtml(mk.key)}" ${selectedMarket && mk.key===selectedMarket.key ? 'selected' : ''}>${escapeHtml(mk.label)}</option>`).join('') : '<option value="">No main markets yet</option>';
@@ -5701,6 +5745,7 @@
                 <div class="slip-item-title">${escapeHtml(m?.home?.name || 'Home')} vs ${escapeHtml(m?.away?.name || 'Away')}</div>
                 <div class="slip-item-meta">${escapeHtml(league)} · ${escapeHtml(kickoff)} · Fixture ${escapeHtml(fid)}</div>
                 <div class="slip-item-meta" style="margin-top:6px;color:${status==='error'?'#f4b4b4':'#9aa6b1'};">${escapeHtml(statusText)}</div>
+                <div class="slip-item-meta" style="margin-top:6px;">${escapeHtml(bookmakerText)}</div>
                 ${warn}
                 <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px;">
                   <label style="font-size:11px;color:var(--text-muted);display:flex;flex-direction:column;gap:6px;">Market
@@ -5911,6 +5956,9 @@
             const payload = { ...parsedForSlip, rawMarketsForTarget: parsedMarkets, fetchedAt: new Date().toISOString(), fixtureId: fid };
             writeCachedSlipOdds(fid, payload);
             slipOddsState.byId[fid] = { status:'ok', ...payload };
+            // v3021: Slip Builder odds cache feeds Smart Picks immediately (no form required).
+            window.buildSmartPicks?.();
+            window.updateBanner?.(window.smartPicksResults);
             oddsFetched++;
             oddsNetworkErrors = 0;
           } catch (e) {
@@ -5944,6 +5992,7 @@
         updateTmDebug();
       }
 
+      if (oddsFetched > 0) renderMatches();
       singlesPool.sort(compareSinglesByFair);
       const topSingles = singlesPool.slice(0,8);
 

@@ -61,7 +61,50 @@ function isUpcomingNotStartedSmartMatch(match) {
   return !Number.isFinite(ts) || ts > Date.now();
 }
 
+// v3021: Slip Builder caches per-match odds by fixture.id. Smart Picks reads that
+// cache directly (no form data required) so any Slip Builder odds fetch can re-run picks.
+function getSlipCachedOddsForSmartMatch(match) {
+  try {
+    if (typeof localStorage === 'undefined' || !localStorage) return null;
+    const fid = smartFixtureId(match);
+    const raw = localStorage.getItem('valueedge_odds_cache_' + fid);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    if (!cached || !Array.isArray(cached.markets)) return null;
+    const mw = cached.markets.find(m =>
+      String(m?.key || '').toLowerCase() === '1x2' || /match winner|1x2/i.test(String(m?.label || ''))
+    );
+    const outcomes = Array.isArray(mw?.outcomes) ? mw.outcomes : [];
+    const findOdd = re => {
+      const hit = outcomes.find(o => re.test(String(o?.label || '').trim()));
+      const odd = Number(hit?.odds);
+      return Number.isFinite(odd) && odd > 1 ? odd : null;
+    };
+    const homeOdd = findOdd(/^(home|1|h)$/i);
+    const drawOdd = findOdd(/^(draw|x|d)$/i);
+    const awayOdd = findOdd(/^(away|2|a)$/i);
+    if (homeOdd == null || drawOdd == null || awayOdd == null) return null;
+    const margin = Math.max(0, (1 / homeOdd) + (1 / drawOdd) + (1 / awayOdd) - 1);
+    const favIsHome = homeOdd <= awayOdd;
+    return {
+      homeOdd,
+      drawOdd,
+      awayOdd,
+      margin,
+      favouriteOdd: favIsHome ? homeOdd : awayOdd,
+      favouriteSide: favIsHome ? 'home' : 'away',
+      bookmakerId: cached.bookmakerId || null,
+      bookmakerName: cached.bookmaker || '',
+      source: 'SLIP_ODDS_CACHE'
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 function getBulkOddsForSmartMatch(match) {
+  const slipOdds = getSlipCachedOddsForSmartMatch(match);
+  if (slipOdds) return slipOdds;
   const direct = match?.bulkOdds;
   if (direct && Number(direct.homeOdd) > 1 && Number(direct.drawOdd) > 1 && Number(direct.awayOdd) > 1) return direct;
   const cache = window.ValueEdgeBulkOdds?.byFixtureId || {};
@@ -100,10 +143,12 @@ function buildSmartPicks(options = {}) {
         favouriteSide,
         margin,
         hasForm,
+        bookmakerName: String(odds.bookmakerName || ''),
         value: Number.NEGATIVE_INFINITY,
-        reason: hasForm
+        reason: (hasForm
           ? 'Odds-ranked with form data available — lowest favourite 1X2 price and tightest market margin among upcoming fixtures (NS/TBD).'
-          : 'Odds-ranked, no form model — lowest favourite 1X2 price and tightest market margin among upcoming fixtures (NS/TBD).'
+          : 'Odds-ranked, no form model — lowest favourite 1X2 price and tightest market margin among upcoming fixtures (NS/TBD).')
+          + (odds.bookmakerName ? ' Bookmaker: ' + odds.bookmakerName + '.' : '')
       });
     });
 
@@ -134,7 +179,7 @@ function buildSmartPicks(options = {}) {
 
     if (!topPicks.length) {
       box.innerHTML = apiStatus === 'LIVE'
-        ? '<div class="smart-pick-empty">No cached 1X2 odds for upcoming matches yet. Tap “Fetch Today\'s Odds (1 request)” to load bulk odds into Smart Picks.</div>'
+        ? '<div class="smart-pick-empty">No cached 1X2 odds for upcoming matches yet. Tap “Fetch Today\'s Odds (1 request)” or fetch odds in Slip Builder to load 1X2 odds into Smart Picks.</div>'
         : '<div class="smart-pick-empty offline-empty">OFFLINE - Connect API key to see live picks.</div>';
       return topPicks;
     }
