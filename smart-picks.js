@@ -55,7 +55,6 @@ function isUpcomingNotStartedSmartMatch(match) {
   if (finishedCodes.includes(short)) return false;
   const st = String(match.status || match.liveData?.status || '').toLowerCase();
   if (st === 'live' || st === 'finished' || st === 'ft' || st === 'started') return false;
-  if (short && !upcomingCodes.includes(short)) return false;
   const rawKickoff = match.kickoff || match.liveData?.kickoff || '';
   const ts = Date.parse(rawKickoff);
   return !Number.isFinite(ts) || ts > Date.now();
